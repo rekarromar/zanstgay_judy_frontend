@@ -1,0 +1,9 @@
+<style>
+  .judi-wait { position: fixed; inset: 0; display: grid; place-items: center; background: var(--paper, #F8F7F4); animation: judi-in .4s ease-out .15s backwards; }
+  .judi-wait img { width: 132px; animation: judi-breathe 1.8s ease-in-out infinite; }
+  .judi-wait img + img, .dark .judi-wait img { display: none; }
+  .dark .judi-wait img + img { display: block; }
+  @keyframes judi-in { from { opacity: 0; } }
+  @keyframes judi-breathe { 50% { opacity: .45; } }
+</style>
+<div class="judi-wait" role="status"><img src="/art/judi-logo.svg" alt="زانستگەی جودی"><img src="/art/judi-logo-reversed.svg" alt=""></div>

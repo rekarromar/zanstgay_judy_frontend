@@ -1,0 +1,290 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --paper: #F8F7F4;   /* page */
+  --card: #FFFFFF;
+  --ink: #2F2C28;     /* text */
+  --mut: #665F56;     /* second text */
+  --acc: #3A5574;     /* links, icons */
+  --pri: #3A5574;     /* main button, active */
+  --soft: #DAE1E8;    /* empty arch, progress track */
+  --wash: #EBEFF3;    /* selected, info */
+  --sand: #F1EEE8;    /* quiet card, locked */
+  --line: #DFDCD5;    /* dividers */
+  --field: #9A9388;   /* input border */
+  --night: #263A52;   /* sciences section */
+  --clay: #9A4A32;    --claybg: #F3E7E2;   /* error, failed */
+  --fail: #9A4A32;
+  --gold: #76522A;    --goldbg: #F1E9DB;   /* now, waiting */
+  --green: #4B6B42;   --greenbg: #E6ECE2;  /* passed */
+  --quran: #3A5574;
+  --glass-a: rgb(255 255 255 / .80);   --glass-b: rgb(255 255 255 / .52);
+  --glass-sand-a: rgb(251 243 227 / .80); --glass-sand-b: rgb(246 235 214 / .52);
+  --glass-wash-a: rgb(230 239 249 / .86); --glass-wash-b: rgb(220 233 247 / .58);
+  --glass-edge: rgb(255 255 255 / .9);
+  --glass-shadow: 0 0 0 1px rgb(58 85 116 / .13), 0 14px 32px -6px rgb(39 68 104 / .20);
+  --blue-1: rgb(141 180 222 / .62);  --blue-2: rgb(141 180 222 / .26);
+  --gold-1: rgb(237 190 116 / .46);  --gold-2: rgb(237 190 116 / .193);
+  --arch-line: rgb(58 85 116);
+  --arch-shine: .55;
+  --scene-a: #1D3048;  --scene-b: #3A5675;
+  --menu-a: #1A2B41;   --menu-b: #3A5676;
+
+  --fs-hero: 35px; --fs-h1: 31px; --fs-h2: 26px; --fs-h3: 21px; --fs-h4: 18px;
+  --fs-lead: 17px; --fs-body: 16px; --fs-num: 42px;
+
+  @media (width >= 768px) {
+    --fs-hero: 52px; --fs-h1: 40px; --fs-h2: 32px; --fs-h3: 26px; --fs-h4: 19px;
+    --fs-lead: 21px; --fs-body: 17px; --fs-num: 60px;
+  }
+  @media (width >= 1280px) {
+    --fs-hero: 54px; --fs-h1: 46px; --fs-h2: 37px;
+  }
+}
+
+.dark {
+  --paper: #131C27;
+  --card: #1B2735;
+  --ink: #EEF1F5;
+  --mut: #A9B6C5;
+  --acc: #A9C1DB;
+  --pri: #4A6C93;
+  --soft: #2A3A4D;
+  --wash: #223041;
+  --sand: #1A2532;
+  --line: #2C3B4D;
+  --field: #61748A;
+  --night: #1D2C3F;
+  --clay: #E8AE98;    --claybg: #3A2A28;
+  --fail: #9C5A45;
+  --gold: #E3C690;    --goldbg: #3A3123;
+  --green: #A9C79E;   --greenbg: #24352A;
+  --quran: #7C9CC4;
+  --glass-a: rgb(159 196 238 / .15);   --glass-b: rgb(127 168 214 / .065);
+  --glass-sand-a: rgb(217 182 121 / .11); --glass-sand-b: rgb(159 196 238 / .05);
+  --glass-wash-a: rgb(143 189 240 / .22); --glass-wash-b: rgb(127 168 214 / .10);
+  --glass-edge: rgb(255 255 255 / .16);
+  --glass-shadow: 0 14px 32px -6px rgb(0 6 13 / .55);
+  --blue-1: rgb(62 120 184 / .46);  --blue-2: rgb(62 120 184 / .193);
+  --gold-1: rgb(192 138 60 / .20);  --gold-2: rgb(233 169 160 / .084);
+  --arch-line: rgb(156 195 238 / .87);
+  --arch-shine: .22;
+  --scene-a: #0E1826;  --scene-b: #2F4966;
+  --menu-a: #0B131D;   --menu-b: #1E3248;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-mut: var(--mut);
+  --color-acc: var(--acc);
+  --color-pri: var(--pri);
+  --color-soft: var(--soft);
+  --color-wash: var(--wash);
+  --color-sand: var(--sand);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-night: var(--night);
+  --color-clay: var(--clay);
+  --color-claybg: var(--claybg);
+  --color-gold: var(--gold);
+  --color-goldbg: var(--goldbg);
+  --color-green: var(--green);
+  --color-greenbg: var(--greenbg);
+  --color-quran: var(--quran);
+
+  /* Same in light and dark */
+  --color-star: #C2934F;       /* gold star, video progress */
+  --color-night-card: #263A52; /* dark hero card */
+  --color-deep: #1F3046;       /* footer, dark chip */
+  --color-on-deep: #C9D4E0;    /* second text on dark blue */
+  --color-cream: #F8F7F4;      /* light button on dark blue, with #263A52 text */
+
+  /* Fields of study */
+  --color-sunnah: #7396B5;
+  --color-fiqh: #B9745C;
+  --color-aqidah: #76729F;
+  --color-arabic: #C2934F;
+  --color-tazkiyah: #7F9474;
+  --color-sirah: #A3728A;
+  --color-skills: #83919B;
+
+  /* Type sizes change with the screen, see :root */
+  --text-hero: var(--fs-hero); --text-hero--line-height: 1.35;
+  --text-h1: var(--fs-h1);     --text-h1--line-height: 1.3;
+  --text-h2: var(--fs-h2);     --text-h2--line-height: 1.35;
+  --text-h3: var(--fs-h3);     --text-h3--line-height: 1.45;
+  --text-h4: var(--fs-h4);     --text-h4--line-height: 1.6;
+  --text-lead: var(--fs-lead); --text-lead--line-height: 1.7;
+  --text-body: var(--fs-body); --text-body--line-height: 1.7;
+  --text-small: 15px;          --text-small--line-height: 1.7;
+  --text-tiny: 13px;           --text-tiny--line-height: 1.7;
+  --text-num: var(--fs-num);   --text-num--line-height: 1.2;
+
+  --font-sans: "Astana Uni", Tahoma, sans-serif;
+  --font-quran: "Amiri Quran", serif;
+}
+
+@layer base {
+  html { background: var(--paper); color: var(--ink); -webkit-tap-highlight-color: transparent; }
+  body { font-family: var(--font-sans); font-size: var(--fs-body); line-height: 1.7; }
+  button, [role="button"], select, summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  .dark { color-scheme: dark; }
+  ::selection { background: var(--soft); }
+}
+
+/* Frosted glass. See the guide: never blur twice. */
+@utility glass {
+  background: linear-gradient(rgb(255 255 255 / .20), rgb(255 255 255 / .07));
+  border: 1px solid rgb(255 255 255 / .28);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .25), 0 14px 34px -16px rgb(0 10 15 / .7);
+  backdrop-filter: blur(12px) saturate(1.3);
+}
+@utility glass-flat {
+  background: linear-gradient(rgb(255 255 255 / .20), rgb(255 255 255 / .07));
+  border: 1px solid rgb(255 255 255 / .28);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .25);
+}
+@utility glass-card {
+  background: linear-gradient(160deg, var(--glass-a), var(--glass-b));
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(18px) saturate(1.5);
+}
+/* Bars that stay on the screen: almost solid, so the page under them does not disturb the text. */
+@utility glass-bar {
+  background: color-mix(in srgb, var(--card) 95%, transparent);
+  border: 1px solid var(--line);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(18px);
+}
+@utility glass-bar-night {
+  background: rgb(30 52 80 / .94);
+  border: 1px solid rgb(255 255 255 / .2);
+  box-shadow: 0 14px 34px -16px rgb(0 10 15 / .7);
+  backdrop-filter: blur(18px);
+}
+@utility glass-card-sand {
+  background: linear-gradient(160deg, var(--glass-sand-a), var(--glass-sand-b));
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(18px) saturate(1.5);
+}
+@utility glass-card-wash {
+  background: linear-gradient(160deg, var(--glass-wash-a), var(--glass-wash-b));
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(18px) saturate(1.5);
+}
+@utility glass-dark {
+  background: linear-gradient(rgb(29 64 104 / .62), rgb(22 48 79 / .70));
+  border: 1px solid rgb(255 255 255 / .22);
+  backdrop-filter: blur(12px) saturate(1.3);
+}
+@utility glass-panel {
+  background: linear-gradient(rgb(255 255 255 / .93), rgb(255 255 255 / .84));
+  border: 1px solid rgb(255 255 255 / .8);
+  backdrop-filter: blur(12px) saturate(1.3);
+  @variant dark {
+    background: linear-gradient(rgb(31 46 64 / .86), rgb(27 39 53 / .92));
+    border-color: rgb(255 255 255 / .16);
+  }
+}
+
+/* Buttons with a glow. */
+@utility btn-main {
+  color: #fff;
+  background: linear-gradient(#4C7099, #30496A);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08), inset 0 1px 0 rgb(255 255 255 / .38), 0 9px 20px -3px rgb(60 101 148 / .5);
+  @variant dark {
+    background: linear-gradient(#5580AE, #3A5F88);
+  }
+}
+@utility btn-light {
+  color: #263A52;
+  background: linear-gradient(#FFFFFF, #E9EDF2);
+  box-shadow: 0 9px 20px -3px rgb(191 220 248 / .42);
+}
+
+/* Page padding and content width: at most 1400 inside. */
+@utility wrap {
+  width: 100%;
+  max-width: 1480px;
+  margin-inline: auto;
+  padding-inline: 20px;
+  @media (width >= 768px) { padding-inline: 40px; }
+}
+
+/* The two soft lights of every page. Each one repeats down the page. */
+@utility page-light {
+  --r: 430px 387px; --g: 353px 318px; --p: 1290px; --c: 645px;
+  background-image:
+    radial-gradient(var(--r) at 96% var(--c), var(--blue-1), var(--blue-2) 42%, transparent),
+    radial-gradient(var(--g) at 2% var(--c), var(--gold-1), var(--gold-2) 42%, transparent),
+    radial-gradient(var(--r) at 4% var(--c), var(--blue-1), var(--blue-2) 42%, transparent),
+    radial-gradient(var(--g) at 98% var(--c), var(--gold-1), var(--gold-2) 42%, transparent);
+  background-size: 100% var(--p);
+  background-repeat: repeat-y;
+  background-position: 0 -585px, 0 -318px, 0 60px, 0 327px;
+  @media (width >= 768px) {
+    --r: 359px 323px; --g: 294px 266px; --p: 1077px; --c: 538px;
+    background-position: 0 -478px, 0 -255px, 0 61px, 0 283px;
+  }
+  @media (width >= 1280px) {
+    --r: 620px 558px; --g: 508px 459px; --p: 1860px; --c: 930px;
+    background-position: 0 -870px, 0 -486px, 0 60px, 0 444px;
+  }
+}
+
+/* A shape that shimmers slowly while data loads. */
+@utility skeleton {
+  background: var(--soft);
+  animation: skeleton 1.6s ease-in-out infinite;
+}
+/* The blocks of a page rise one after another, also when data takes the place of a skeleton. */
+.page-in > * > :not(.fixed, .absolute, picture, [role="dialog"]) {
+  animation: rise-soft .55s cubic-bezier(.2, .8, .2, 1) backwards;
+  &:nth-child(2) { animation-delay: .07s; }
+  &:nth-child(3) { animation-delay: .14s; }
+  &:nth-child(n + 4) { animation-delay: .2s; }
+}
+.page-in > * > .skeleton { animation: skeleton 1.6s ease-in-out infinite; }
+/* A card with a soft light under the mouse; the page sets --x and --y. */
+.spot {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .4s;
+    background: radial-gradient(280px circle at var(--x, 50%) var(--y, 50%), rgb(242 185 92 / .2), transparent 70%);
+  }
+  @media (hover: hover) {
+    &:hover::after { opacity: 1; }
+  }
+}
+.reveal-wait { opacity: 0; }
+@keyframes rise-soft { from { opacity: 0; transform: translateY(14px); } }
+@keyframes skeleton { 50% { opacity: .55; } }
+@keyframes rise { from { opacity: 0; transform: translateY(22px); } }
+@keyframes down { from { opacity: 0; transform: translateY(-30px); } }
+@keyframes bloom {
+  0% { filter: drop-shadow(0 0 4px rgb(143 199 255 / .5)); }
+  35% { filter: drop-shadow(0 0 30px #cfe6ff) drop-shadow(0 0 8px #fff); }
+}
+@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .glass-flat, .glass-dark { background: #263A52; backdrop-filter: none; }
+  .glass-card, .glass-card-sand, .glass-card-wash, .glass-panel { background: var(--card); backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

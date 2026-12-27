@@ -1,0 +1,25 @@
+/* Astana Uni for all text, Amiri Quran for verses only. */
+@font-face {
+  font-family: "Astana Uni";
+  src: url("~/assets/fonts/AstanaUni-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Astana Uni";
+  src: url("~/assets/fonts/AstanaUni-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Astana Uni";
+  src: url("~/assets/fonts/AstanaUni-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Astana Uni";
+  src: url("~/assets/fonts/AstanaUni-Black.woff2") format("woff2");
+  font-weight: 900;
+  font-display: swap;
+}
