@@ -88,6 +88,8 @@ export default defineNuxtConfig({
     "/admin/**": { ssr: false },
     "/programs/**": { ssr: false },
     "/attempts/**": { ssr: false },
+    "/attendance": { ssr: false },
+    "/attendance/**": { ssr: false },
     "/account": { ssr: false },
     "/notifications": { ssr: false },
     "/certificates": { ssr: false },

@@ -262,6 +262,7 @@ useEventListener(import.meta.client ? document : null, "visibilitychange", () =>
               }}
             </p>
           </NuxtLink>
+          <AttendanceMyCard />
           <StudyPath :stages="data.nodes" :to="`${base}/plan`" />
           <UiCard v-if="!data.started">
             <h2 class="text-h3 font-bold">{{ $t("study.before") }}</h2>

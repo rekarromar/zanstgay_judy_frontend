@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { AttendanceReport } from "~~/shared/types/attendance";
+
 type Result = "passed" | "failed" | null;
 interface Detail {
   id: string;
@@ -47,6 +49,7 @@ const { run, busy } = useAction();
 const id = useRoute().params.enrollmentId as string;
 const { data, error, loading, refresh } = useLoad<Detail>(`/admin/enrollments/${id}`);
 useHead({ title: () => data.value?.name ?? t("admin.menu.members") });
+const { data: attendance } = useLoad<AttendanceReport>(`/admin/enrollments/${id}/attendance`);
 const notifying = ref(false);
 const moving = ref(false);
 const removing = ref(false);
@@ -263,6 +266,9 @@ async function leave() {
                 </UiButton>
               </div>
             </template>
+          </AdminCard>
+          <AdminCard v-if="attendance?.inPerson || attendance?.rows.length" :title="$t('attendance.title')">
+            <AttendanceReport :report="attendance!" class="mt-3" />
           </AdminCard>
           <AdminCard :title="$t('admin.member.history')">
             <ul class="mt-1">

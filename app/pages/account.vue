@@ -239,6 +239,7 @@ async function logout() {
       </UiCard>
     </div>
 
+    <AttendanceMyCard class="mt-6" />
     <AccountStudyCard v-if="enrollment" class="mt-6" :enrollment="enrollment" @restarted="refreshStudy()" />
 
     <AccountEmailDialog v-model="changingEmail" />

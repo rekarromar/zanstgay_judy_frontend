@@ -119,11 +119,6 @@ function download() {
     t("admin.last_seen"),
     t("admin.state"),
   ];
-  // A cell that starts like a formula is kept as text.
-  const cell = (value: unknown) =>
-    `"${String(value ?? "")
-      .replace(/^([=+\-@\t\r])/, "'$1")
-      .replaceAll('"', '""')}"`;
   const lines = found.value.map((row) => [
     row.name,
     row.email,
@@ -133,13 +128,7 @@ function download() {
     row.lastSeenAt?.slice(0, 10),
     t(`admin.members.status.${row.status}`),
   ]);
-  const url = URL.createObjectURL(
-    new Blob([`\uFEFF${[head, ...lines].map((line) => line.map(cell).join(",")).join("\r\n")}`], {
-      type: "text/csv;charset=utf-8",
-    }),
-  );
-  Object.assign(document.createElement("a"), { href: url, download: `${auth.cohort?.name ?? "judi"}.csv` }).click();
-  URL.revokeObjectURL(url);
+  downloadSheet(auth.cohort?.name ?? "judi", [head, ...lines]);
 }
 </script>
 

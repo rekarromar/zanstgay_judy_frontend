@@ -27,6 +27,7 @@ const GROUPS: Array<{ key: string; items: MenuItem[] }> = [
       { key: "groups", to: "/admin/groups", icon: "layers", role: "manager" },
       { key: "requests", to: "/admin/requests", icon: "mail", role: "manager" },
       { key: "members", to: "/admin/members", icon: "users", role: "teacher" },
+      { key: "attendance", to: "/admin/attendance", icon: "calendar-check", role: "teacher" },
     ],
   },
   {
