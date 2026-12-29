@@ -8,6 +8,7 @@ await program.load().catch(() => null);
     <UiPageLight />
     <AppHeader />
     <AppVerifyEmail v-if="!$route.meta.overArt" />
+    <AppPushCard />
     <main
       class="page-in flex flex-1 flex-col"
       :class="$route.meta.overArt ? 'pb-[120px] md:pb-16' : 'pb-[120px] pt-[22px] md:pb-16 md:pt-9 xl:pb-22'"

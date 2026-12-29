@@ -47,7 +47,12 @@ export default defineNuxtConfig({
         },
       ],
       script: [{ innerHTML: themeScript, tagPriority: "critical" }],
-      link: [{ rel: "icon", type: "image/svg+xml", href: "/art/judi-logo.svg" }],
+      link: [
+        { rel: "icon", type: "image/svg+xml", href: "/art/judi-logo.svg" },
+        { rel: "apple-touch-icon", href: "/notification.png" },
+        // An iPhone shows notifications only for a site on its home screen.
+        { rel: "manifest", href: "/manifest.webmanifest" },
+      ],
     },
   },
 

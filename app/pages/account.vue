@@ -209,6 +209,7 @@ async function logout() {
         </div>
 
         <h2 id="notifications" class="mt-7 text-h3 font-bold">{{ $t("account.push") }}</h2>
+        <AccountPushSwitch />
         <div class="flex items-center justify-between gap-4 border-b border-line py-4">
           <div>
             <h3 class="text-body font-semibold leading-[27px]">{{ $t("account.quote") }}</h3>

@@ -9,9 +9,10 @@ interface Member {
   lastSeenAt: string | null;
   status: "ok" | "help" | "quiz";
 }
-type Tab = "all" | "online" | "in_person" | "help";
+type Tab = "all" | Member["mode"];
 
 const LIMIT = 20;
+const ICONS = { all: "users", online: "monitor", in_person: "map-pin" };
 definePageMeta({ layout: "admin", middleware: "admin-auth", group: true });
 const { t } = useI18n();
 useHead({ title: () => t("admin.menu.members") });
@@ -20,7 +21,9 @@ const api = useApi();
 const route = useRoute();
 const { run, busy } = useAction();
 const { data, error, loading, refresh } = useLoad<{ rows: Member[] }>(useCohortPath("/progress"));
-const tab = ref<Tab>(route.query.tab === "help" ? "help" : "all");
+const tab = ref<Tab>("all");
+// Show only the members who need help.
+const help = ref(route.query.tab === "help");
 const text = ref("");
 const page = ref(1);
 const picked = ref(new Set<string>());
@@ -33,14 +36,15 @@ const moving = dialogModel("move");
 const removing = dialogModel("remove");
 const form = reactive({ email: "", mode: "online", overrideReason: "", ask: false });
 
-const inTab = (row: Member, value: Tab) =>
-  value === "all" || (value === "help" ? row.status === "help" : row.mode === value);
+const inTab = (row: Member, value: Tab) => value === "all" || row.mode === value;
 const rows = computed(() => data.value?.rows ?? []);
 const count = (value: Tab) => rows.value.filter((row) => inTab(row, value)).length;
+const helpCount = computed(() => rows.value.filter((row) => inTab(row, tab.value) && row.status === "help").length);
 const tabs = computed(() =>
-  (["all", "online", "in_person", "help"] as Tab[]).map((value) => ({
+  (["all", "online", "in_person"] as Tab[]).map((value) => ({
     value,
     label: t(`admin.members.tab.${value}`),
+    icon: ICONS[value],
     count: count(value),
   })),
 );
@@ -48,12 +52,13 @@ const found = computed(() =>
   rows.value.filter(
     (row) =>
       inTab(row, tab.value) &&
+      (!help.value || row.status === "help") &&
       (row.name.includes(text.value.trim()) || row.email.includes(text.value.trim().toLowerCase())),
   ),
 );
 const shown = computed(() => found.value.slice((page.value - 1) * LIMIT, page.value * LIMIT));
 const ids = computed(() => [...picked.value]);
-watch([tab, text], () => (page.value = 1));
+watch([tab, text, help], () => (page.value = 1));
 watch(
   () => auth.cohortId,
   () => (picked.value = new Set()),
@@ -172,6 +177,16 @@ function download() {
             :aria-label="$t('admin.members.search')"
           />
         </div>
+        <button
+          type="button"
+          class="flex h-[43px] items-center gap-2 rounded-[10px] border px-3.5 text-[14px] font-semibold"
+          :class="help ? 'border-acc bg-acc/10 text-acc' : 'border-field text-mut hover:text-acc'"
+          :aria-pressed="help"
+          @click="help = !help"
+        >
+          <Icon :name="help ? 'lucide:check' : 'lucide:life-buoy'" class="text-[18px]" />
+          {{ $t("admin.members.status.help") }} ({{ num(helpCount) }})
+        </button>
         <div v-if="ids.length" class="ms-auto flex flex-wrap items-center gap-3">
           <b class="text-[14px] font-semibold">{{ $t("admin.picked", { count: num(ids.length) }) }}</b>
           <UiButton size="sm" variant="plain" icon="bell" @click="dialog = 'notify'">

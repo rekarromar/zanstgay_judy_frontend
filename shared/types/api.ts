@@ -14,6 +14,9 @@ export interface ApiResponse<T> {
   errors: Array<{ code: string; message: string; field?: string }> | null;
 }
 
+// Notifications of the browser on this device.
+export type PushState = "loading" | "unsupported" | "blocked" | "off" | "on";
+
 export interface Me {
   id: string;
   name: string;

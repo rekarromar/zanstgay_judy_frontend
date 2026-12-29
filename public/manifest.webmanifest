@@ -1,0 +1,11 @@
+{
+  "name": "زانستگەی جودی",
+  "short_name": "جودی",
+  "lang": "ckb",
+  "dir": "rtl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [{ "src": "/notification.png", "sizes": "192x192", "type": "image/png" }]
+}

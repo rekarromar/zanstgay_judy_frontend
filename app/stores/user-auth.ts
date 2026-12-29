@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import type { Me } from "~~/shared/types/api";
 import { apiFetch, apiStatus } from "~/utils/api-fetch";
+import { disconnectPush } from "~/utils/push";
 
 let hydrating: Promise<void> | null = null;
 
@@ -31,6 +32,7 @@ export const useUserAuthStore = defineStore("user-auth", {
       await this.load();
     },
     async logout() {
+      await disconnectPush();
       await apiFetch("/auth/logout", { method: "POST", body: {} }).catch(() => null);
       this.user = null;
     },
