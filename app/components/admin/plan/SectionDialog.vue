@@ -11,12 +11,32 @@ const api = useApi();
 const { run, busy } = useAction();
 const title = ref("");
 const removing = ref(false);
+const resource = ref<{ id: string; title: string } | null>(null);
 const adding = ref<"file" | "note" | null>(null);
 const extra = reactive({ title: "", filePath: null as string | null, content: "" });
 
+const resourceOpen = computed({
+  get: () => !!resource.value,
+  set: (on) => {
+    if (!on) resource.value = null;
+  },
+});
+const extraDirty = computed(() => !!adding.value && !!(extra.title.trim() || extra.filePath || extra.content.trim()));
+const dialog = useGuardedDialog(
+  computed({ get: () => !!open.value, set: (value) => (open.value = value) }),
+  () => title.value !== (section?.title ?? "") || extraDirty.value,
+  busy,
+);
+function cancelExtra() {
+  if (extraDirty.value && !window.confirm(t("desk.discard"))) return;
+  Object.assign(extra, { title: "", filePath: null, content: "" });
+  adding.value = null;
+}
 watch(open, (on) => {
   if (!on) return;
   title.value = section?.title ?? "";
+  Object.assign(extra, { title: "", filePath: null, content: "" });
+  resource.value = null;
   removing.value = false;
   adding.value = null;
 });
@@ -37,7 +57,6 @@ async function save() {
 }
 
 async function remove() {
-  if (!removing.value) return void (removing.value = true);
   if (!(await run(() => api.delete(`/admin/sections/${section!.id}`), t("admin.deleted")))) return;
   open.value = false;
   emit("done");
@@ -54,20 +73,25 @@ async function addExtra() {
   emit("done");
 }
 
-async function removeExtra(id: string) {
-  if (await run(() => api.delete(`/admin/resources/${id}`), t("admin.deleted"))) emit("done");
+async function removeExtra() {
+  if (resource.value && (await run(() => api.delete(`/admin/resources/${resource.value!.id}`), t("admin.deleted")))) {
+    resource.value = null;
+    emit("done");
+  }
 }
 </script>
 
 <template>
-  <UiDialog v-model="open" :title="$t(section ? 'admin.plan.edit_section' : 'admin.plan.new_section')">
+  <UiDialog v-model="dialog" :title="$t(section ? 'admin.plan.edit_section' : 'admin.plan.new_section')">
     <form @submit.prevent="save">
       <UiInput v-model="title" small required icon="layers" :maxlength="200" :label="$t('admin.plan.section_name')" />
       <div class="mt-4 flex flex-wrap gap-2">
-        <UiButton type="submit" size="form" class="flex-1" :loading="busy">{{ $t("common.save") }}</UiButton>
-        <UiButton size="form" variant="plain" class="flex-1" @click="open = false">{{ $t("admin.cancel") }}</UiButton>
-        <UiButton v-if="section" size="form" variant="danger" :disabled="busy" @click="remove">
-          {{ $t(removing ? "admin.delete_sure" : "admin.delete") }}
+        <UiButton type="submit" size="form" class="flex-1" :loading="busy" :disabled="!title.trim() || extraDirty">
+          {{ $t("common.save") }}
+        </UiButton>
+        <UiButton size="form" variant="plain" class="flex-1" @click="dialog = false">{{ $t("admin.cancel") }}</UiButton>
+        <UiButton v-if="section" size="form" variant="danger" :disabled="busy" @click="removing = true">
+          {{ $t("admin.delete") }}
         </UiButton>
       </div>
     </form>
@@ -85,7 +109,7 @@ async function removeExtra(id: string) {
             type="button"
             class="grid size-8 place-items-center text-mut hover:text-clay"
             :aria-label="$t('admin.delete')"
-            @click="removeExtra(row.id)"
+            @click="resource = row"
           >
             <Icon name="lucide:x" class="text-[17px]" />
           </button>
@@ -108,9 +132,25 @@ async function removeExtra(id: string) {
           >
             {{ $t("admin.add") }}
           </UiButton>
-          <UiButton size="sm" variant="plain" @click="adding = null">{{ $t("admin.cancel") }}</UiButton>
+          <UiButton size="sm" variant="plain" @click="cancelExtra">{{ $t("admin.cancel") }}</UiButton>
         </div>
       </form>
     </section>
   </UiDialog>
+  <AdminConfirm
+    v-model="removing"
+    :title="t('admin.delete_title', { name: section?.title })"
+    :text="t('hub.removeSection')"
+    :action="t('admin.delete')"
+    :busy="busy"
+    @confirm="remove"
+  />
+  <AdminConfirm
+    v-model="resourceOpen"
+    :title="t('admin.delete')"
+    :text="t('hub.removeResource', { name: resource?.title })"
+    :action="t('admin.delete')"
+    :busy="busy"
+    @confirm="removeExtra"
+  />
 </template>

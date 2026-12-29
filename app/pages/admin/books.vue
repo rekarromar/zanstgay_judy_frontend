@@ -145,7 +145,6 @@ async function remove() {
 <template>
   <div>
     <AdminHead :title="$t('admin.books.title')" :text="$t('admin.books.text')">
-      <AdminProgramSelect />
       <UiButton size="md" icon="plus" @click="open(null)">{{ $t("admin.books.new") }}</UiButton>
     </AdminHead>
     <UiLoadError v-if="error" :error="error" @retry="refresh()" />

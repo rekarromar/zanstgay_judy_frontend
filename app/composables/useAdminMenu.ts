@@ -8,30 +8,38 @@ interface MenuItem {
 
 const GROUPS: Array<{ key: string; items: MenuItem[] }> = [
   {
-    key: "manage",
+    key: "home",
+    items: [{ key: "overview", to: "/admin", icon: "layout-grid", role: "teacher" }],
+  },
+  {
+    key: "program",
     items: [
-      { key: "overview", to: "/admin", icon: "layout-grid", role: "teacher" },
-      { key: "requests", to: "/admin/requests", icon: "mail", role: "manager" },
-      { key: "members", to: "/admin/members", icon: "users", role: "teacher" },
+      { key: "programs", to: "/admin/programs", icon: "graduation-cap", role: "manager" },
+      { key: "plan", to: "/admin/plan", icon: "book-open", role: "manager" },
+      { key: "lessons", to: "/admin/lessons", icon: "play", role: "manager" },
       { key: "releases", to: "/admin/releases", icon: "calendar", role: "teacher" },
+      { key: "books", to: "/admin/books", icon: "book", role: "manager" },
     ],
   },
   {
-    key: "study",
+    key: "students",
     items: [
-      { key: "plan", to: "/admin/plan", icon: "book-open", role: "manager" },
-      { key: "lessons", to: "/admin/lessons", icon: "play", role: "manager" },
-      { key: "books", to: "/admin/books", icon: "book", role: "manager" },
+      { key: "groups", to: "/admin/groups", icon: "layers", role: "manager" },
+      { key: "requests", to: "/admin/requests", icon: "mail", role: "manager" },
+      { key: "members", to: "/admin/members", icon: "users", role: "teacher" },
+    ],
+  },
+  {
+    key: "assessment",
+    items: [
       { key: "questions", to: "/admin/questions", icon: "file-text", role: "manager" },
       { key: "exams", to: "/admin/exams", icon: "clipboard-check", role: "manager" },
       { key: "certificates", to: "/admin/certificates", icon: "award", role: "manager" },
     ],
   },
   {
-    key: "institute",
+    key: "settings",
     items: [
-      { key: "programs", to: "/admin/programs", icon: "graduation-cap", role: "manager" },
-      { key: "groups", to: "/admin/groups", icon: "layers", role: "manager" },
       { key: "teachers", to: "/admin/teachers", icon: "user", role: "manager" },
       { key: "motivation", to: "/admin/motivation", icon: "sun", role: "manager" },
       { key: "page", to: "/admin/page", icon: "globe", role: "manager" },
@@ -40,7 +48,7 @@ const GROUPS: Array<{ key: string; items: MenuItem[] }> = [
   },
 ];
 // Pages that are not in the menu, and the item they belong to.
-const INSIDE: Record<string, string> = { templates: "certificates" };
+const INSIDE: Record<string, string> = { templates: "certificates", "add-subject": "plan" };
 
 // Parts of the staff panel this person can use, with the numbers beside them.
 export function useAdminMenu() {

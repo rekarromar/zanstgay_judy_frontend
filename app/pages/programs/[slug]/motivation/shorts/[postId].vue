@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Quote } from "~~/shared/types/study";
+import type { Motivation } from "~~/shared/types/study";
 
 definePageMeta({ layout: false, middleware: "user-auth" });
 const route = useRoute();
@@ -7,8 +7,8 @@ const router = useRouter();
 const base = `/programs/${route.params.slug}/motivation`;
 const api = useApi();
 const share = useShare();
-const { data, error, refresh } = useLoad<{ items: Quote[]; next: string | null }>(`${base}?kind=short`);
-const list = computed(() => data.value?.items ?? []);
+const { data, error, refresh } = useLoad<Motivation>(base);
+const list = computed(() => (data.value?.items ?? []).filter((row) => row.kind === "short"));
 const index = ref(0);
 const started = ref(false);
 const host = ref<HTMLElement | null>(null);
@@ -39,6 +39,22 @@ const {
 const total = computed(() => length.value || short.value?.durationSeconds || 0);
 const playing = computed(() => status.value === "playing" || status.value === "buffering");
 watch(ready, (value) => value && play());
+// The picture stays until the reel moves. If the browser does not let it start, the play button comes.
+const moving = ref(false);
+const slow = ref(false);
+watch(status, (value) => value === "playing" && (moving.value = true));
+watch(
+  [short, started],
+  (_new, _old, cleanup) => {
+    moving.value = slow.value = false;
+    const timer = setTimeout(() => (slow.value = true), 5000);
+    cleanup(() => clearTimeout(timer));
+  },
+  { flush: "sync" },
+);
+const coming = computed(() => started.value && !moving.value && !slow.value && status.value !== "paused");
+// Coming from the page, a tap was already given, so it plays at once.
+onMounted(() => (started.value = !!router.options.history.state.back));
 // Bars at the top show at most ten shorts around this one.
 const first = computed(() => Math.min(Math.max(0, index.value - 4), Math.max(0, list.value.length - 10)));
 
@@ -57,7 +73,14 @@ watch(
   { immediate: true },
 );
 
-const go = (step: number) => (index.value = Math.min(list.value.length - 1, Math.max(0, index.value + step)));
+// The reel that is left stops, and the next one plays by itself.
+function go(step: number) {
+  const next = index.value + step;
+  if (!list.value[next]) return;
+  pause();
+  index.value = next;
+  started.value = true;
+}
 const toggle = () => (!started.value ? (started.value = true) : playing.value ? pause() : play());
 const close = () => (router.options.history.state.back ? router.back() : navigateTo(base));
 
@@ -85,13 +108,24 @@ useSwipe(frame, {
     >
       <UiScene tone="short" />
       <div v-show="started" ref="host" class="absolute inset-0 [&>iframe]:size-full" />
+      <Transition leave-active-class="transition-opacity duration-500" leave-to-class="opacity-0">
+        <UiVideoCover
+          v-if="short && !moving"
+          :key="short.id"
+          reel
+          plain
+          :video-id="short.videoId"
+          class="!absolute inset-0 size-full !rounded-none"
+        />
+      </Transition>
       <button
         type="button"
         class="absolute inset-0 grid place-items-center"
         :aria-label="$t(playing ? 'motivation.pause' : 'study.play')"
         @click="toggle"
       >
-        <span v-if="!playing" class="grid size-24 place-items-center rounded-full glass-dark">
+        <Icon v-if="coming" name="lucide:loader-circle" class="animate-spin text-[44px] text-white/85" />
+        <span v-else-if="!playing" class="grid size-24 place-items-center rounded-full glass-dark">
           <Icon name="lucide:play" class="text-[40px]" />
         </span>
       </button>

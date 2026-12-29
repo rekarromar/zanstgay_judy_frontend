@@ -36,14 +36,23 @@ const { data, error, loading, refresh } = useLoad<Eligible>(() =>
 const tab = ref<Tab>("ready");
 const picked = ref(new Set<string>());
 const issuing = ref(false);
+const all = computed(() => !!data.value?.ready && data.value.ready === picked.value.size);
+function pickAll() {
+  picked.value = all.value ? new Set() : new Set(data.value?.rows.filter((row) => row.ready).map((row) => row.id));
+}
 const revoking = reactive({ open: false, row: null as Issued | null, reason: "" });
 watch(
   () => auth.cohortId,
   () => (nodeId.value = ""),
 );
-watch(data, (value) => (picked.value = new Set(value?.rows.filter((row) => row.ready).map((row) => row.id))), {
-  immediate: true,
-});
+watch(
+  [data, nodeId, () => auth.cohortId],
+  () => {
+    issuing.value = false;
+    picked.value = new Set();
+  },
+  { immediate: true },
+);
 const tabs = computed(() => [
   { value: "ready" as Tab, label: t("admin.certificates.tab.ready"), count: data.value?.ready ?? 0 },
   { value: "issued" as Tab, label: t("admin.certificates.tab.issued"), count: data.value?.issued.length ?? 0 },
@@ -76,6 +85,7 @@ function pick(id: string, on?: boolean) {
 }
 
 async function issue() {
+  if (!data.value?.node || !data.value.design || !picked.value.size) return;
   if (
     !(await run(
       () => api.post("/admin/certificates", { nodeId: data.value!.node!.id, enrollmentIds: [...picked.value] }),
@@ -107,7 +117,16 @@ async function revoke() {
       :title="$t('admin.menu.certificates')"
       :text="[auth.cohort?.name, data?.node?.name].filter(Boolean).join('، ')"
     >
-      <UiButton size="md" icon="award" :disabled="!picked.size" @click="issuing = true">
+      <UiButton v-if="tab === 'ready' && data?.ready" size="md" variant="plain" @click="pickAll">
+        {{ t(all ? "manage.clear" : "manage.allReady", { count: num(data.ready) }) }}
+      </UiButton>
+      <UiButton
+        v-if="tab === 'ready'"
+        size="md"
+        icon="award"
+        :disabled="!picked.size || !data?.design"
+        @click="issuing = true"
+      >
         {{ $t("admin.certificates.issue", { count: num(picked.size) }) }}
       </UiButton>
     </AdminHead>
@@ -207,6 +226,7 @@ async function revoke() {
           v-if="data.nodes.length > 1"
           v-model="nodeId"
           small
+          :aria-label="$t('admin.programs.stage')"
           class="mt-2"
           :options="
             data.nodes.map((row) => ({ value: row.id === data!.node!.id && !nodeId ? '' : row.id, label: row.name }))
@@ -236,8 +256,12 @@ async function revoke() {
     <UiDialog
       v-model="issuing"
       :title="$t('admin.certificates.issue', { count: num(picked.size) })"
-      :text="$t('admin.certificates.note')"
+      :text="[auth.cohort?.name, data?.node?.name, data?.design?.name].filter(Boolean).join(' · ')"
     >
+      <ul class="mb-3 max-h-48 list-inside list-disc overflow-y-auto rounded-xl bg-wash p-3 text-[15px]">
+        <li v-for="row in data?.rows.filter((row) => picked.has(row.id))" :key="row.id">{{ row.name }}</li>
+      </ul>
+      <p class="mb-3 text-[14px] text-mut">{{ t("admin.certificates.note") }}</p>
       <div class="grid grid-cols-2 gap-2">
         <UiButton size="form" icon="award" :loading="busy" @click="issue">{{ $t("admin.publish") }}</UiButton>
         <UiButton size="form" variant="plain" @click="issuing = false">{{ $t("admin.cancel") }}</UiButton>

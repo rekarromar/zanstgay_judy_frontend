@@ -33,5 +33,5 @@ export interface StaffMe {
   id: string;
   name: string;
   role: "owner" | "manager" | "teacher";
-  programs: unknown[];
+  programs: Array<{ programId: string; role: "manager" | "teacher" }>;
 }

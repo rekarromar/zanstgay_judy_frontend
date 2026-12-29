@@ -17,6 +17,6 @@ defineProps<{ title: string; text?: string; back?: string; backText?: string }>(
       <h1 class="text-[25px] font-bold leading-[1.5] md:text-[30px]">{{ title }}</h1>
       <p v-if="text" class="text-[15px] leading-[25px] text-mut">{{ text }}</p>
     </div>
-    <div v-if="$slots.default" class="flex flex-wrap gap-2"><slot /></div>
+    <div v-if="$slots.default" class="flex min-w-0 flex-wrap gap-2 md:max-w-[65%] md:justify-end"><slot /></div>
   </div>
 </template>

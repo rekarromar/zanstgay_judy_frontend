@@ -23,7 +23,6 @@ const programId = computed(() => auth.program?.id ?? "");
 const { data, error, loading, refresh } = useLoad<Plan>(() =>
   programId.value ? `/admin/programs/${programId.value}/nodes` : null,
 );
-const { data: subjects, refresh: refreshSubjects } = useLoad<Named[]>("/admin/subjects");
 const { data: books, refresh: refreshBooks } = useLoad<Named[]>("/admin/books");
 
 // The address keeps the place: ?part= term, ?tab= section, ?item= open card, ?edit= open stage or term.
@@ -38,9 +37,13 @@ const item = computed(() => items.value.find((row) => row.id === asked("item")))
 const editing = computed(() => nodeOf(asked("edit")));
 
 // From the stage down to the part that holds subjects; the first child is taken when none was asked.
+const lastPlaces = usePlanHistory();
 const path = computed(() => {
   const list: PlanNode[] = [];
-  let up = nodeOf(item.value?.nodeId ?? asked("part")) ?? childrenOf(null)[0];
+  let up =
+    nodeOf(item.value?.nodeId ?? asked("part")) ??
+    nodeOf(lastPlaces.value[programId.value] ?? "") ??
+    childrenOf(null)[0];
   while (up) {
     list.unshift(up);
     up = nodeOf(up.parentId);
@@ -53,6 +56,14 @@ const path = computed(() => {
   return list;
 });
 const place = computed(() => path.value.at(-1));
+watch(
+  [programId, place],
+  ([program, node]) => {
+    if (program && node) lastPlaces.value[program] = node.id;
+  },
+  { immediate: true },
+);
+const addSubject = computed(() => (place.value ? `/admin/add-subject?part=${place.value.id}` : "/admin/add-subject"));
 const here = computed(() =>
   items.value.filter((row) => row.nodeId === place.value?.id).sort((a, b) => a.order - b.order),
 );
@@ -84,12 +95,9 @@ const childLevel = computed(() =>
 
 const adding = reactive({
   open: false,
-  type: "subject" as "node" | Kind,
+  type: "node" as "node" | "reading",
   parentId: null as string | null,
-  kind: "new" as "new" | "subject",
   name: "",
-  field: "quran",
-  id: "",
 });
 const addingPart = computed({
   get: () => adding.open && adding.type !== "reading",
@@ -104,28 +112,26 @@ const choices = (rows?: Named[] | null) =>
   (rows ?? []).filter((row) => !taken.value.has(row.id)).map((row) => ({ value: row.id, label: row.title }));
 
 function add(type: "node" | Kind, parentId = place.value?.id ?? null) {
-  Object.assign(adding, { open: true, type, parentId, kind: "new", name: "", id: "" });
+  if (type === "subject") return navigateTo(addSubject.value);
+  Object.assign(adding, { open: true, type, parentId, name: "" });
 }
 
 const itemsPath = () => `/admin/programs/${programId.value}/nodes/${adding.parentId}/items`;
 
 async function save() {
-  const made = await run(async () => {
-    if (adding.type === "node")
-      return api.post<{ id: string }>(`/admin/programs/${programId.value}/nodes`, {
+  if (!adding.name.trim()) return;
+  const made = await run(
+    () =>
+      api.post<{ id: string }>(`/admin/programs/${programId.value}/nodes`, {
         name: adding.name.trim(),
         parentId: adding.parentId,
-      });
-    const subjectId =
-      adding.kind === "new"
-        ? (await api.post<{ id: string }>("/admin/subjects", { title: adding.name.trim(), field: adding.field })).id
-        : adding.id;
-    return api.post<{ id: string }>(itemsPath(), { subjectId });
-  }, t("common.saved"));
+      }),
+    t("common.saved"),
+  );
   if (!made) return;
   adding.open = false;
-  await Promise.all([refresh(), refreshSubjects()]);
-  await go(adding.type === "node" ? { part: made.id } : { item: made.id });
+  await refresh();
+  await go({ part: made.id });
 }
 
 async function addBook(bookId: string) {
@@ -155,7 +161,13 @@ async function done(next?: string) {
 
 <template>
   <div>
-    <AdminHead :title="$t('admin.menu.plan')" :text="$t('admin.plan.text')"><AdminProgramSelect /></AdminHead>
+    <AdminHead :title="$t('admin.menu.plan')" :text="$t('admin.plan.text')">
+      <UiButton v-if="!item && !editing" size="md" icon="plus" :to="addSubject">
+        {{ $t("admin.plan.add_subject") }}
+      </UiButton>
+      <UiButton size="md" variant="plain" icon="video" to="/admin/lessons">{{ $t("admin.menu.lessons") }}</UiButton>
+      <UiButton size="md" variant="plain" icon="library" to="/admin/books">{{ $t("admin.menu.books") }}</UiButton>
+    </AdminHead>
     <UiLoadError v-if="error" :error="error" @retry="refresh()" />
     <UiSkeleton v-else-if="loading || !data" class="h-[660px] rounded-2xl" />
 
@@ -222,46 +234,13 @@ async function done(next?: string) {
 
     <UiDialog
       v-model="addingPart"
-      :title="
-        adding.type === 'subject'
-          ? $t('admin.plan.new_subject')
-          : $t('admin.plan.new_node', { level: levelAt((nodeOf(adding.parentId)?.depth ?? 0) + 1) })
-      "
+      :title="$t('admin.plan.new_node', { level: levelAt((nodeOf(adding.parentId)?.depth ?? 0) + 1) })"
       :text="adding.parentId ? $t('admin.in', { name: nodeOf(adding.parentId)?.name }) : undefined"
     >
       <form class="space-y-4" @submit.prevent="save">
-        <AdminSegment
-          v-if="adding.type === 'subject' && choices(subjects).length"
-          v-model="adding.kind"
-          wide
-          :options="(['new', 'subject'] as const).map((value) => ({ value, label: $t(`admin.plan.kind.${value}`) }))"
-        />
-        <UiSelect
-          v-if="adding.type === 'subject' && adding.kind === 'subject'"
-          v-model="adding.id"
-          small
-          icon="book-open"
-          :label="$t('admin.plan.kind.subject')"
-          :options="[{ value: '', label: $t('admin.choose') }, ...choices(subjects)]"
-        />
-        <template v-else>
-          <UiInput v-model="adding.name" small required icon="book-open" :maxlength="200" :label="$t('admin.name')" />
-          <UiSelect
-            v-if="adding.type === 'subject'"
-            v-model="adding.field"
-            small
-            icon="layers"
-            :label="$t('admin.plan.field')"
-            :options="FIELD_IDS.map((value) => ({ value, label: $t(`admin.field.${value}`) }))"
-          />
-        </template>
+        <UiInput v-model="adding.name" small required icon="book-open" :maxlength="200" :label="$t('admin.name')" />
         <div class="grid grid-cols-2 gap-2">
-          <UiButton
-            type="submit"
-            size="form"
-            :disabled="adding.type === 'subject' && adding.kind === 'subject' && !adding.id"
-            :loading="busy"
-          >
+          <UiButton type="submit" size="form" :disabled="!adding.name.trim()" :loading="busy">
             {{ $t("admin.add") }}
           </UiButton>
           <UiButton size="form" variant="plain" @click="adding.open = false">{{ $t("admin.cancel") }}</UiButton>

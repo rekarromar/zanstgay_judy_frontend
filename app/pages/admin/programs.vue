@@ -25,6 +25,7 @@ definePageMeta({ layout: "admin", middleware: "admin-auth", role: "manager" });
 const { t } = useI18n();
 useHead({ title: () => t("admin.programs.title") });
 const auth = useAdminAuthStore();
+const route = useRoute();
 const api = useApi();
 const { run, busy } = useAction();
 const { data, error, loading, refresh } = useLoad<Program[]>("/admin/programs");
@@ -53,6 +54,47 @@ const form = reactive({
   supportContact: "",
 });
 const levels = ref<Level[]>([]);
+const initial = ref("");
+const primary = ref<Program | null>(null);
+const address = ref("");
+const primaryOpen = computed({
+  get: () => !!primary.value,
+  set: (on: boolean) => {
+    if (!on) primary.value = null;
+  },
+});
+const removing = ref<Program | null>(null);
+// Only an empty program can be deleted, and never the one of the home page.
+const canDelete = (row: Program) => auth.can("owner") && !row.isPrimary && NUMBERS.every((number) => !row[number.key]);
+const snapshot = () => JSON.stringify([form, levels.value]);
+const editDialog = useGuardedDialog(editOpen, () => snapshot() !== initial.value, busy);
+const addDialog = useGuardedDialog(
+  adding,
+  () => !!fresh.title.trim() || !!fresh.slug.trim() || fresh.delivery !== "cohort",
+  busy,
+);
+const slug = computed(
+  () =>
+    fresh.slug.trim().toLowerCase() ||
+    fresh.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .slice(0, 60)
+      .replace(/^-+|-+$/g, "") ||
+    address.value,
+);
+const validSlug = computed(() => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug.value));
+watch(
+  [data, () => route.query.new, () => route.query.edit],
+  async ([rows, create, id]) => {
+    if (!rows || (!create && !id)) return;
+    const row = rows.find((entry) => entry.id === id);
+    await navigateTo({ query: {} }, { replace: true });
+    if (create && auth.can("owner")) startAdding();
+    else if (row) await edit(row);
+  },
+  { immediate: true },
+);
 
 // Open a page of the panel for this program.
 function visit(row: Program, to: string) {
@@ -63,33 +105,36 @@ function visit(row: Program, to: string) {
 // What is still missing before learners can study.
 function nextStep(row: Program) {
   if (!row.stages) return { text: t("admin.programs.step.plan"), to: "/admin/plan" };
-  if (!row.groups && row.delivery !== "open") return { text: t("admin.programs.step.group"), to: "/admin/groups" };
+  if (!row.subjects && !row.books) return { text: t("desk.firstSubject"), to: "/admin/add-subject" };
+  if (row.subjects && !row.lessons) return { text: t("guide.blank"), to: "/admin/lessons?new=1" };
+  if (!row.groups && row.delivery !== "open") return { text: t("admin.programs.step.group"), to: "/admin/groups/new" };
   if (row.status === "draft") return { text: t("admin.programs.step.publish"), to: "" };
   return null;
 }
 
 function startAdding() {
   Object.assign(fresh, { title: "", slug: "", delivery: "cohort" });
+  address.value = "p-" + Date.now().toString(36);
   adding.value = true;
 }
 
 // A new program starts with stages and terms, and opens its plan.
 async function add() {
-  const made = await run(async () => {
-    const row = await api.post<{ id: string }>("/admin/programs", {
-      title: fresh.title.trim(),
-      slug: fresh.slug.trim().toLowerCase(),
-      delivery: fresh.delivery,
-    });
-    await api.put(`/admin/programs/${row.id}/levels`, {
-      levels: [
-        { name: t("admin.programs.stage"), pluralName: t("admin.programs.stages") },
-        { name: t("admin.programs.term"), pluralName: t("admin.programs.terms") },
-      ],
-    });
-    return row;
-  }, t("common.saved"));
-  if (!made) return refresh();
+  if (!validSlug.value || !fresh.title.trim()) return;
+  const made = await run(
+    () =>
+      api.post<{ id: string }>("/admin/programs", {
+        title: fresh.title.trim(),
+        slug: slug.value,
+        delivery: fresh.delivery,
+        levels: [
+          { name: t("admin.programs.stage"), pluralName: t("admin.programs.stages") },
+          { name: t("admin.programs.term"), pluralName: t("admin.programs.terms") },
+        ],
+      }),
+    t("common.saved"),
+  );
+  if (!made) return;
   adding.value = false;
   await auth.refresh();
   auth.chooseProgram(made.id);
@@ -108,29 +153,50 @@ async function edit(row: Program) {
     supportContact: row.supportContact ?? "",
   });
   editing.value = row;
+  initial.value = snapshot();
   editOpen.value = true;
 }
 
 async function save() {
   const path = `/admin/programs/${editing.value!.id}`;
-  const saved = await run(async () => {
-    await api.patch(path, { ...form, title: form.title.trim(), supportContact: form.supportContact.trim() || null });
-    await api.put(`${path}/levels`, {
-      levels: levels.value.map((level) => ({
-        name: level.name.trim(),
-        pluralName: level.pluralName.trim() || level.name.trim(),
-      })),
-    });
-    return true;
-  }, t("common.saved"));
+  if (!form.title.trim() || levels.value.some((row) => !row.name.trim())) return;
+  if (
+    editing.value?.status !== form.status &&
+    !window.confirm(t("manage.programChange", { name: form.title, status: t(`admin.programs.status.${form.status}`) }))
+  )
+    return;
+  const saved = await run(
+    () =>
+      api.patch(path, {
+        ...form,
+        title: form.title.trim(),
+        supportContact: form.supportContact.trim() || null,
+        levels: levels.value.map((row) => ({
+          name: row.name.trim(),
+          pluralName: row.pluralName.trim() || row.name.trim(),
+        })),
+      }),
+    t("common.saved"),
+  );
   if (!saved) return;
   editOpen.value = false;
   await Promise.all([refresh(), auth.refresh()]);
 }
 
-async function setPrimary(row: Program) {
-  if (await run(() => api.put(`/admin/programs/${row.id}/primary`), t("common.saved")))
+async function setPrimary() {
+  const row = primary.value;
+  if (!row) return;
+  if (await run(() => api.put(`/admin/programs/${row.id}/primary`), t("common.saved"))) {
+    primary.value = null;
     await Promise.all([refresh(), auth.refresh()]);
+  }
+}
+
+async function remove() {
+  const row = removing.value;
+  if (!row || !(await run(() => api.delete(`/admin/programs/${row.id}`), t("admin.deleted")))) return;
+  removing.value = null;
+  await Promise.all([refresh(), auth.refresh()]);
 }
 </script>
 
@@ -192,26 +258,38 @@ async function setPrimary(row: Program) {
             variant="plain"
             icon="globe"
             :disabled="busy"
-            @click="setPrimary(row)"
+            @click="primary = row"
           >
             {{ $t("admin.programs.make_primary") }}
+          </UiButton>
+          <UiButton
+            v-if="canDelete(row)"
+            size="md"
+            variant="danger"
+            icon="trash-2"
+            class="md:ms-auto"
+            :disabled="busy"
+            @click="removing = row"
+          >
+            {{ $t("admin.delete") }}
           </UiButton>
         </div>
       </AdminCard>
     </div>
 
-    <UiDialog v-model="adding" :title="$t('admin.programs.new')" :text="$t('admin.programs.new_text')">
+    <UiDialog v-model="addDialog" :title="$t('admin.programs.new')" :text="$t('admin.programs.new_text')">
       <form class="space-y-4" @submit.prevent="add">
         <UiInput v-model="fresh.title" small required icon="book-open" :maxlength="200" :label="$t('admin.name')" />
         <UiInput
           v-model="fresh.slug"
           small
           ltr
-          required
+          :placeholder="slug"
+          :error="validSlug ? null : t('admin.programs.slug_help')"
           icon="link"
           :maxlength="60"
           :label="$t('admin.programs.slug')"
-          :help="$t('admin.programs.slug_help')"
+          :help="t('manage.address', { slug })"
         />
         <UiField small :label="$t('admin.programs.study')">
           <AdminSegment
@@ -221,13 +299,36 @@ async function setPrimary(row: Program) {
           />
         </UiField>
         <div class="grid grid-cols-2 gap-2">
-          <UiButton type="submit" size="form" :loading="busy">{{ $t("admin.create") }}</UiButton>
-          <UiButton size="form" variant="plain" @click="adding = false">{{ $t("admin.cancel") }}</UiButton>
+          <UiButton type="submit" size="form" :disabled="!fresh.title.trim() || !validSlug" :loading="busy">
+            {{ $t("admin.create") }}
+          </UiButton>
+          <UiButton size="form" variant="plain" @click="addDialog = false">{{ $t("admin.cancel") }}</UiButton>
         </div>
       </form>
     </UiDialog>
 
-    <UiDialog v-model="editOpen" :title="editing?.title ?? ''">
+    <UiDialog
+      v-model="primaryOpen"
+      :title="t('admin.programs.make_primary')"
+      :text="t('manage.makePrimary', { name: primary?.title })"
+    >
+      <div class="flex gap-2">
+        <UiButton size="form" :loading="busy" @click="setPrimary">{{ t("admin.programs.make_primary") }}</UiButton>
+        <UiButton size="form" variant="plain" :disabled="busy" @click="primary = null">
+          {{ t("admin.cancel") }}
+        </UiButton>
+      </div>
+    </UiDialog>
+    <AdminConfirm
+      :model-value="!!removing"
+      :title="t('admin.delete_title', { name: removing?.title })"
+      :text="t('admin.programs.delete_text')"
+      :action="t('admin.delete')"
+      :busy="busy"
+      @update:model-value="!busy && (removing = null)"
+      @confirm="remove"
+    />
+    <UiDialog v-model="editDialog" :title="editing?.title ?? ''">
       <form class="space-y-4" @submit.prevent="save">
         <UiInput v-model="form.title" small required icon="book-open" :maxlength="200" :label="$t('admin.name')" />
         <UiSelect
@@ -294,9 +395,12 @@ async function setPrimary(row: Program) {
             {{ $t("admin.add") }}
           </button>
         </fieldset>
+        <p v-if="editing && auth.can('owner') && !canDelete(editing)" class="text-[14px] text-mut">
+          {{ $t("admin.programs.delete_help") }}
+        </p>
         <div class="grid grid-cols-2 gap-2">
           <UiButton type="submit" size="form" :loading="busy">{{ $t("common.save") }}</UiButton>
-          <UiButton size="form" variant="plain" @click="editOpen = false">{{ $t("admin.cancel") }}</UiButton>
+          <UiButton size="form" variant="plain" @click="editDialog = false">{{ $t("admin.cancel") }}</UiButton>
         </div>
       </form>
     </UiDialog>

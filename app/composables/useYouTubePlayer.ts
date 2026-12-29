@@ -30,13 +30,23 @@ let apiPromise: Promise<YTNamespace> | null = null;
 function loadApi(): Promise<YTNamespace> {
   if (window.YT?.Player) return Promise.resolve(window.YT);
   if (!apiPromise) {
-    apiPromise = new Promise((resolve) => {
+    apiPromise = new Promise<YTNamespace>((resolve, reject) => {
       const prev = window.onYouTubeIframeAPIReady;
+      const script = document.createElement("script");
+      const fail = () => {
+        clearTimeout(timeout);
+        apiPromise = null;
+        script.remove();
+        window.onYouTubeIframeAPIReady = prev;
+        reject(new Error("YouTube unavailable"));
+      };
+      const timeout = setTimeout(fail, 8000);
       window.onYouTubeIframeAPIReady = () => {
+        clearTimeout(timeout);
         prev?.();
         resolve(window.YT!);
       };
-      const script = document.createElement("script");
+      script.onerror = fail;
       script.src = "https://www.youtube.com/iframe_api";
       script.async = true;
       document.head.appendChild(script);
@@ -48,7 +58,8 @@ function loadApi(): Promise<YTNamespace> {
 // Video runtime (s) via a hidden muted player, for admin lesson editors. 0 if it can't load.
 export async function detectYouTubeDuration(videoId: string, timeoutMs = 10_000): Promise<number> {
   if (!import.meta.client || !videoId) return 0;
-  const YT = await loadApi();
+  const YT = await loadApi().catch(() => null);
+  if (!YT) return 0;
   return new Promise((resolve) => {
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;width:1px;height:1px;left:-9999px;top:0;opacity:0;pointer-events:none";
@@ -61,6 +72,7 @@ export async function detectYouTubeDuration(videoId: string, timeoutMs = 10_000)
     const finish = (seconds: number) => {
       if (done) return;
       done = true;
+      clearTimeout(timeout);
       if (poll) clearInterval(poll);
       try {
         player?.destroy();
@@ -70,7 +82,7 @@ export async function detectYouTubeDuration(videoId: string, timeoutMs = 10_000)
       host.remove();
       resolve(Math.round(seconds));
     };
-    setTimeout(() => finish(0), timeoutMs);
+    const timeout = setTimeout(() => finish(0), timeoutMs);
     player = new YT.Player(target, {
       videoId,
       width: "1",
@@ -78,6 +90,7 @@ export async function detectYouTubeDuration(videoId: string, timeoutMs = 10_000)
       playerVars: { mute: 1, controls: 0, playsinline: 1 },
       events: {
         onReady: (e: { target: YTPlayer & { mute(): void } }) => {
+          if (done) return;
           const now = e.target.getDuration();
           if (now > 0) return finish(now);
           e.target.mute();
@@ -113,8 +126,11 @@ export function useYouTubePlayer(
   const currentTime = ref(0);
   const duration = ref(0);
   const ready = ref(false);
+  const failed = ref(false);
   let player: YTPlayer | null = null;
   let ticker: ReturnType<typeof setInterval> | null = null;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let generation = 0;
 
   function setStatus(s: PlayerStatus) {
     status.value = s;
@@ -134,13 +150,22 @@ export function useYouTubePlayer(
 
   async function mount() {
     if (!import.meta.client || !el.value || !videoId.value) return;
-    const YT = await loadApi();
-    if (!el.value) return;
+    const YT = await loadApi().catch(() => null);
+    if (!YT) {
+      failed.value = true;
+      return;
+    }
+    if (!el.value || !videoId.value) return;
+    const current = ++generation;
+    const first = videoId.value;
+    timeout = setTimeout(() => {
+      if (!ready.value && current === generation) failed.value = true;
+    }, 12000);
     const host = document.createElement("div");
     el.value.innerHTML = "";
     el.value.appendChild(host);
     player = new YT.Player(host, {
-      videoId: videoId.value,
+      videoId: first,
       width: "100%",
       height: "100%",
       playerVars: {
@@ -152,10 +177,22 @@ export function useYouTubePlayer(
       },
       events: {
         onReady: () => {
+          if (current !== generation) return;
+          clearTimeout(timeout);
+          failed.value = false;
           ready.value = true;
+          // Another video was chosen while the player was loading.
+          if (videoId.value && videoId.value !== first) player?.loadVideoById({ videoId: videoId.value });
           sample();
         },
+        onError: () => {
+          if (current !== generation) return;
+          clearTimeout(timeout);
+          failed.value = true;
+          setStatus("idle");
+        },
         onStateChange: (e: { data: number }) => {
+          if (current !== generation) return;
           sample();
           if (e.data === YT.PlayerState.PLAYING) setStatus("playing");
           else if (e.data === YT.PlayerState.PAUSED) setStatus("paused");
@@ -188,6 +225,8 @@ export function useYouTubePlayer(
     mounting = true;
     try {
       await mount();
+    } catch {
+      failed.value = true;
     } finally {
       mounting = false;
     }
@@ -195,6 +234,7 @@ export function useYouTubePlayer(
 
   watch(videoId, (id, prev) => {
     if (!id || id === prev) return;
+    failed.value = false;
     if (player && ready.value) {
       duration.value = 0;
       currentTime.value = 0;
@@ -212,7 +252,9 @@ export function useYouTubePlayer(
   onMounted(() => {
     void ensureMounted();
   });
-  onBeforeUnmount(() => {
+  function destroy() {
+    generation++;
+    clearTimeout(timeout);
     if (ticker) clearInterval(ticker);
     try {
       player?.destroy();
@@ -220,12 +262,20 @@ export function useYouTubePlayer(
       /* already gone */
     }
     player = null;
-  });
+  }
+  onBeforeUnmount(destroy);
+  function retry() {
+    destroy();
+    failed.value = false;
+    ready.value = false;
+    status.value = "idle";
+    void ensureMounted();
+  }
 
   function currentPosition() {
     sample();
     return currentTime.value;
   }
 
-  return { status, currentTime, duration, ready, seek, play, pause, sample, currentPosition };
+  return { status, currentTime, duration, ready, failed, retry, seek, play, pause, sample, currentPosition };
 }

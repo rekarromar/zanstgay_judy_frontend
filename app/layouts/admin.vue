@@ -7,7 +7,7 @@ const search = ref(false);
 const waiting = computed(() => auth.requests + (auth.cohort?.results ?? 0) > 0);
 const TABS = [
   { key: "overview", to: "/admin", icon: "layout-grid", role: "teacher" },
-  { key: "requests", to: "/admin/requests", icon: "mail", role: "manager" },
+  { key: "plan", to: "/admin/plan", icon: "book-open", role: "manager" },
   { key: "releases", to: "/admin/releases", icon: "calendar", role: "teacher" },
   { key: "members", to: "/admin/members", icon: "users", role: "teacher" },
 ] as const;
@@ -23,8 +23,16 @@ const more = computed(() => !tabs.value.some((tab) => tab.key === active.value))
       <header
         class="relative z-30 mx-7 mt-3.5 hidden h-[62px] items-center rounded-[18px] glass-card px-4 md:flex md:max-xl:mx-5"
       >
-        <AdminGroupSwitcher v-if="route.meta.group" class="me-3" />
-        <div class="w-[339px] md:max-xl:w-[240px]"><AdminSearch /></div>
+        <AdminGroupSwitcher class="me-3" />
+        <div class="me-2 w-[min(24vw,320px)] max-lg:hidden"><AdminSearch :key="auth.program?.id" /></div>
+        <button
+          type="button"
+          class="grid size-11 place-items-center text-acc lg:hidden"
+          :aria-label="$t('admin.search')"
+          @click="search = true"
+        >
+          <Icon name="lucide:search" />
+        </button>
         <div class="ms-auto flex items-center text-acc">
           <UiThemeButton />
           <NuxtLink
@@ -54,19 +62,35 @@ const more = computed(() => !tabs.value.some((tab) => tab.key === active.value))
           </NuxtLink>
         </div>
       </header>
-      <div v-if="route.meta.group" class="flex items-center justify-between px-5 pt-3 md:hidden">
+      <div class="flex items-center justify-between gap-1 px-4 pt-3 md:hidden">
         <AdminGroupSwitcher />
-        <button type="button" class="text-acc" :aria-label="$t('admin.search')" @click="search = true">
+        <button
+          type="button"
+          class="ms-auto grid size-11 shrink-0 place-items-center text-acc"
+          :aria-label="$t('admin.search')"
+          @click="search = true"
+        >
           <Icon name="lucide:search" class="!block text-[22px]" />
         </button>
       </div>
-      <main class="page-in flex-1 px-5 pb-[108px] pt-5 md:px-7 md:pb-14 md:pt-6 xl:px-9 xl:pt-7"><slot /></main>
+      <main
+        class="page-in min-w-0 flex-1 px-4 pb-[108px] pt-5 [overflow-wrap:anywhere] md:px-7 md:pb-14 md:pt-6 xl:px-9 xl:pt-7"
+      >
+        <AdminNoGroup
+          v-if="
+            !auth.cohortId &&
+            ['/admin/releases', '/admin/members', '/admin/requests', '/admin/certificates'].includes(route.path)
+          "
+        />
+        <slot v-else />
+      </main>
     </div>
     <nav class="fixed inset-x-0 bottom-0 z-40 flex h-[73px] items-center border-t border-line glass-bar px-2 md:hidden">
       <NuxtLink
         v-for="tab in tabs"
         :key="tab.key"
         :to="tab.to"
+        :aria-current="active === tab.key ? 'page' : undefined"
         class="flex flex-1 flex-col items-center gap-0.5 text-[12.5px] font-semibold leading-5"
         :class="active === tab.key ? 'text-acc' : 'text-mut'"
       >
@@ -85,7 +109,7 @@ const more = computed(() => !tabs.value.some((tab) => tab.key === active.value))
     </nav>
     <AdminPhoneMenu v-model="menu" />
     <UiDialog v-model="search" :title="$t('admin.find')">
-      <div class="min-h-[300px]"><AdminSearch @done="search = false" /></div>
+      <div class="min-h-[300px]"><AdminSearch inline @done="search = false" /></div>
     </UiDialog>
   </div>
 </template>

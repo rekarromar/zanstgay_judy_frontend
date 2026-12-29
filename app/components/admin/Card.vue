@@ -5,12 +5,12 @@ defineProps<{ title?: string; text?: string; flush?: boolean }>();
 
 <template>
   <section
-    class="rounded-2xl glass-card"
+    class="min-w-0 rounded-2xl glass-card"
     :class="flush ? 'overflow-hidden' : 'px-4 pb-5 pt-5 md:px-[25px] md:pb-[25px] md:pt-6'"
   >
     <header
       v-if="title"
-      class="flex items-center justify-between gap-3"
+      class="flex flex-wrap items-center justify-between gap-3"
       :class="flush && 'px-4 pb-3 pt-3.5 md:px-[25px]'"
     >
       <div class="min-w-0">

@@ -9,6 +9,7 @@ defineProps<{
   small?: boolean;
   disabled?: boolean;
   icon?: string;
+  ariaLabel?: string;
 }>();
 const model = defineModel<T>();
 const id = useId();
@@ -25,6 +26,8 @@ const id = useId();
       />
       <select
         :id="id"
+        :aria-label="ariaLabel"
+        :aria-invalid="!!error"
         v-model="model"
         :disabled="disabled"
         class="w-full appearance-none truncate border bg-card pe-11 text-ink outline-none focus:border-acc focus:ring-1 focus:ring-acc disabled:opacity-60"

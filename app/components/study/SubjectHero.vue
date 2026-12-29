@@ -1,8 +1,8 @@
 <!-- <StudySubjectHero :item="item" :to="link" :lesson="next" /> → subject with its arch, its progress, and the next step -->
 <script setup lang="ts">
-import type { Item, LessonView } from "~~/shared/types/study";
+import type { Item, LessonView, ExamView } from "~~/shared/types/study";
 
-const { item, lesson } = defineProps<{ item: Item; lesson?: LessonView; to?: string }>();
+const { item, lesson } = defineProps<{ item: Item; lesson?: LessonView | ExamView; to?: string }>();
 const textOf = useRowText();
 const color = computed(() => fieldColor(item.field));
 const value = computed(() => (item.passed ? 1 : item.progress));
@@ -35,16 +35,25 @@ const value = computed(() => (item.passed ? 1 : item.progress));
           {{ $t(lesson ? "study.next_step" : item.passed ? "study.subject_done" : "study.nothing_now") }}
         </span>
         <b v-if="lesson" class="block text-h4 font-bold leading-7 [overflow-wrap:anywhere]">
-          {{ $t("study.lesson_number", { number: num(lesson.number) }) }}
-          <template v-if="lesson.title !== $t('study.lesson_number', { number: num(lesson.number) })">
-            : {{ lesson.title }}
+          <template v-if="lesson.kind === 'lesson'">
+            {{ $t("study.lesson_number", { number: num(lesson.number) }) }}
+            <template v-if="lesson.title !== $t('study.lesson_number', { number: num(lesson.number) })">
+              · {{ lesson.title }}
+            </template>
           </template>
+          <template v-else>{{ lesson.title }}</template>
           <span class="text-[15px] font-normal text-mut">، {{ textOf(lesson) }}</span>
         </b>
         <span v-else-if="!item.passed" class="block text-body">{{ $t("study.nothing_open_text") }}</span>
       </p>
       <UiButton v-if="lesson" :to="to" icon-end="chevron-left" class="max-md:w-full">
-        {{ $t(item.lessonsDone ? "study.continue" : "study.start") }}
+        {{
+          lesson.kind === "exam"
+            ? $t(lesson.state === "running" ? "watching.resumeQuiz" : "watching.openExam")
+            : lesson.position > 0 && lesson.position < lesson.durationSeconds
+              ? $t("study.resume", { time: duration(lesson.position) })
+              : $t(item.lessonsDone ? "study.continue" : "study.start")
+        }}
       </UiButton>
     </div>
   </UiCard>

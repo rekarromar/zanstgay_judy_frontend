@@ -31,13 +31,32 @@ const subject = computed(() =>
   siblings.value.find((row) => row.type === "subject" && row.bookId && row.bookId === item.value?.bookId),
 );
 const current = computed(() => currentLesson(item.value));
+const assessment = computed(() => nextAssessment(item.value));
+const step = computed(() => (current.value?.position ? current.value : (assessment.value ?? current.value)));
 const link = (row: Row) => rowLink(base, itemId, row);
 
 // The section of the next lesson starts open.
 const sections = computed(() => item.value?.sections ?? []);
+const nameOf = useSectionName();
+const quizzes = computed(() =>
+  sections.value.flatMap((part, i) =>
+    part.rows
+      .filter((row) => row.kind === "exam")
+      .map((quiz) => ({ quiz, place: nameOf(part, i + 1), to: link(quiz) })),
+  ),
+);
+const tabs = computed(() => [
+  { value: "lessons", icon: "play", label: t("study.lessons") },
+  { value: "quizzes", icon: "clipboard-check", label: t("study.quizzes"), count: quizzes.value.length },
+  { value: "final", icon: "award", label: t("study.last_exam") },
+]);
+const view = computed({
+  get: () => tabs.value.find((row) => row.value === route.query.view)?.value ?? "lessons",
+  set: (value) => navigateTo({ query: { view: value } }, { replace: true }),
+});
 const opened = ref<Record<string, boolean>>({});
 const here = computed(
-  () => sections.value.find((part) => part.rows.some((row) => row.id === current.value?.id)) ?? sections.value[0],
+  () => sections.value.find((part) => part.rows.some((row) => row.id === step.value?.id)) ?? sections.value[0],
 );
 
 async function savePages() {
@@ -65,43 +84,25 @@ const weekTop = computed(() => Math.max(1, ...(item.value?.week?.map((day) => da
     </div>
 
     <template v-else-if="item.type === 'subject'">
-      <StudySubjectHero :item="item" :lesson="current" :to="current && link(current)" />
+      <StudySubjectHero :item="item" :lesson="step" :to="step && link(step)" />
       <div class="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:gap-8">
         <div class="min-w-0 space-y-5">
-          <h2 class="text-h2 font-bold">{{ $t("study.path") }}</h2>
-          <StudyUnit
-            v-for="(part, i) in sections"
-            :key="part.id"
-            :section="part"
-            :number="i + 1"
-            :current="current?.id"
-            :link="link"
-            :open="opened[part.id] ?? part.id === here?.id"
-            @update:open="opened[part.id] = !!$event"
-          />
-          <UiEmpty v-if="!sections.length" icon="book-open" :text="$t('study.no_lessons')" />
-          <UiCard v-if="item.final" :tone="link(item.final) ? 'wash' : 'sand'" as="div">
-            <component :is="link(item.final) ? NuxtLink : 'div'" :to="link(item.final)" class="flex items-center gap-4">
-              <Icon
-                name="lucide:award"
-                class="shrink-0 text-[30px]"
-                :class="link(item.final) ? 'text-acc' : 'text-mut'"
-              />
-              <span class="flex-1">
-                <b class="block text-h4 font-bold leading-7">{{ item.final.title }}</b>
-                <span class="text-[15px] text-mut">
-                  {{
-                    item.final.score !== null
-                      ? $t("study.quiz_score", { count: num(item.final.questions), score: percent(item.final.score) })
-                      : link(item.final)
-                        ? $t("study.questions", { count: num(item.final.questions) })
-                        : $t("study.final_later")
-                  }}
-                </span>
-              </span>
-              <Icon :name="link(item.final) ? 'lucide:chevron-left' : 'lucide:lock'" class="text-[22px] text-mut" />
-            </component>
-          </UiCard>
+          <UiTabs v-model="view" :tabs="tabs" />
+          <template v-if="view === 'lessons'">
+            <StudyUnit
+              v-for="(part, i) in sections"
+              :key="part.id"
+              :section="part"
+              :number="i + 1"
+              :current="step?.id"
+              :link="link"
+              :open="opened[part.id] ?? part.id === here?.id"
+              @update:open="opened[part.id] = !!$event"
+            />
+            <UiEmpty v-if="!sections.length" icon="book-open" :text="$t('study.no_lessons')" />
+          </template>
+          <StudyQuizzes v-else-if="view === 'quizzes'" :quizzes="quizzes" :empty="$t('study.no_quizzes')" />
+          <StudyFinal v-else :exam="item.final" :to="item.final ? link(item.final) : undefined" />
         </div>
         <aside class="space-y-5 xl:mt-[66px]">
           <StudyGoals :item="item" />

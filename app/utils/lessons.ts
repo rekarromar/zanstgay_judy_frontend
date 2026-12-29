@@ -1,4 +1,4 @@
-import type { ExamView, Item, LessonView } from "~~/shared/types/study";
+import type { ExamView, Item, ItemView, LessonView } from "~~/shared/types/study";
 
 export type Row = LessonView | ExamView;
 export type RowState = "done" | "now" | "open" | "not_opened" | "locked" | "waiting" | "failed" | "closed";
@@ -34,11 +34,55 @@ export function rowLink(base: string, itemId: string, row: Row): string | undefi
   return row.state === "not_opened" || row.state === "locked" ? undefined : `${base}/exams/${row.id}`;
 }
 
-// The lesson to continue with: the first open one that is not finished.
+// A quiz in a list, with the section or subject it belongs to.
+export interface QuizRow {
+  quiz: ExamView;
+  place: string;
+  to?: string;
+}
+
+// All quizzes of a term, subject by subject.
+export const quizzesOf = (base: string, items: ItemView[]): QuizRow[] =>
+  items.flatMap((item) =>
+    (item.quizzes ?? []).map((quiz) => ({
+      quiz,
+      place: item.title,
+      to: rowLink(base, item.id, quiz),
+    })),
+  );
+
+// Prefer the most recently watched recording. A future broadcast has its own date and time.
 export function currentLesson(item: Item | null | undefined): LessonView | undefined {
-  return item?.sections
-    ?.flatMap((section) => section.rows)
-    .find((row): row is LessonView => row.kind === "lesson" && row.state === "open" && !row.completed);
+  const rows = (item?.sections ?? [])
+    .flatMap((section) => section.rows)
+    .filter((row): row is LessonView => row.kind === "lesson" && row.state === "open" && !row.completed);
+  const recordings = rows.filter((row) => !row.isLive);
+  const started = recordings
+    .filter((row) => row.position > 0)
+    .sort((a, b) => (b.lastBeatAt ?? "").localeCompare(a.lastBeatAt ?? ""));
+  const live = rows
+    .filter(
+      (row) =>
+        row.isLive &&
+        row.startsAt &&
+        (row.endsAt ? Date.parse(row.endsAt) : Date.parse(row.startsAt) + 3600000) > Date.now(),
+    )
+    .sort((a, b) => Date.parse(a.startsAt!) - Date.parse(b.startsAt!));
+  return started[0] ?? recordings[0] ?? live[0];
+}
+
+export function nextAssessment(item: Item | null | undefined) {
+  const rows = (item?.sections ?? []).flatMap((section) => section.rows);
+  const running = rows.find((row): row is ExamView => row.kind === "exam" && row.state === "running");
+  if (running) return running;
+  const required = rows.find(
+    (row, i): row is ExamView =>
+      row.kind === "exam" &&
+      row.state === "open" &&
+      row.required &&
+      !!rows.slice(0, i).findLast((entry): entry is LessonView => entry.kind === "lesson")?.completed,
+  );
+  return required ?? (item?.final && ["running", "open"].includes(item.final.state) ? item.final : undefined);
 }
 
 // Finished lessons and quizzes of a section.

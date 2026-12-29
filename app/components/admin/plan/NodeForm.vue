@@ -21,6 +21,9 @@ const read = () => ({
   open: node.status === "open",
 });
 const form = reactive(read());
+const dirty = computed(() => JSON.stringify(form) !== JSON.stringify(read()));
+const deleted = ref(false);
+useUnsaved(() => !deleted.value && dirty.value);
 watch(
   () => node,
   () => Object.assign(form, read()),
@@ -45,11 +48,13 @@ async function save() {
 }
 
 async function duplicate() {
+  if (!window.confirm(t("manage.duplicate", { name: node.name }))) return;
   if (await run(() => api.post(`${path.value}/duplicate`), t("admin.plan.duplicated"))) emit("done");
 }
 
 async function remove() {
   if (!(await run(() => api.delete(path.value), t("admin.deleted")))) return;
+  deleted.value = true;
   removing.value = false;
   emit("done", node.parentId ?? "");
 }
@@ -127,7 +132,14 @@ async function openFinal() {
         <UiButton size="md" variant="plain" icon="clipboard-check" @click="openFinal">
           {{ $t(node.finalId ? "admin.plan.finals" : "admin.plan.add_final") }}
         </UiButton>
-        <UiButton size="md" variant="plain" icon="copy" :disabled="busy" @click="duplicate">
+        <UiButton
+          size="md"
+          variant="plain"
+          icon="copy"
+          :disabled="busy"
+          :title="dirty ? t('desk.switch') : undefined"
+          @click="!dirty && duplicate()"
+        >
           {{ $t("admin.plan.duplicate") }}
         </UiButton>
         <UiButton size="md" variant="danger" class="md:ms-auto" @click="removing = true">

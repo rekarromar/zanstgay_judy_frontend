@@ -6,9 +6,26 @@ const { t } = useI18n();
 useHead({ title: () => t("tabs.plan") });
 
 const { data, error, loading, refresh, base } = useStudy();
+const route = useRoute();
 const chosen = ref<string | null>(null);
 const opened = ref(new Set<string>());
 const stages = computed(() => data.value?.nodes ?? []);
+watch(
+  [stages, () => route.query.part],
+  async ([rows, id]) => {
+    if (!id || !rows.length) return;
+    function contains(node: NodeView): boolean {
+      return node.id === id || node.children.some(contains);
+    }
+    const found = rows.find(contains);
+    if (!found) return;
+    chosen.value = found.id;
+    opened.value.add(String(id));
+    await nextTick();
+    if (import.meta.client) document.getElementById("part-" + id)?.scrollIntoView({ block: "start" });
+  },
+  { immediate: true },
+);
 const stage = computed(
   () =>
     stages.value.find((node) => node.id === chosen.value) ??
@@ -119,7 +136,8 @@ function later(index: number) {
             :is="'section'"
             v-for="(node, i) in terms"
             :key="node.id"
-            class="rounded-2xl md:rounded-[20px]"
+            :id="`part-${node.id}`"
+            class="scroll-mt-28 rounded-2xl md:rounded-[20px]"
             :class="node.state === 'open' ? 'glass-card' : 'glass-card-sand'"
           >
             <div v-if="node.state === 'open'" class="flex items-start gap-3 px-5 pt-5 md:px-7 md:pt-[30px]">

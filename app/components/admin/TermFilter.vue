@@ -8,10 +8,12 @@ interface Term {
 defineProps<{ stages: Array<{ id: string; name: string }>; terms: Term[] }>();
 const stage = defineModel<string>("stage");
 const term = defineModel<string>("term");
+const bar = ref<HTMLElement | null>(null);
+watch(term, () => fadeBelow(bar.value), { flush: "post" });
 </script>
 
 <template>
-  <div class="mb-4 md:mb-6">
+  <div ref="bar" class="mb-4 md:mb-6">
     <AdminTabs v-model="stage" inside :tabs="stages.map((row) => ({ value: row.id, label: row.name }))" />
     <div v-if="terms.length" class="mt-4 flex flex-wrap gap-2" role="group" :aria-label="$t('admin.term')">
       <button

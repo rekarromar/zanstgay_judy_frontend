@@ -21,8 +21,34 @@ const stage = computed(() =>
 );
 const subjects = computed(() => term.value?.items.filter((item) => item.type === "subject") ?? []);
 const readings = computed(() => term.value?.items.filter((item) => item.type === "reading") ?? []);
+// Up to five quizzes to take now; the plan has all of them.
+const quizzes = computed(() => {
+  const rows = quizzesOf(base, subjects.value);
+  const ready = rows.filter((row) => ["open", "running"].includes(row.quiz.state));
+  return (ready.length ? ready : rows).slice(0, 5);
+});
 const books = computed(() => terms.value[0]?.items.filter((item) => item.bookId).length ?? 0);
-const next = computed(() => data.value?.next ?? null);
+const now = useNow({ interval: 15000 });
+const liveSchedule = computed(() =>
+  (data.value?.schedule ?? []).filter(
+    (row) => (row.endsAt ? Date.parse(row.endsAt) : Date.parse(row.startsAt) + 3_600_000) > now.value.getTime(),
+  ),
+);
+const quiz = computed(() => data.value?.nextQuiz ?? null);
+const quizFirst = computed(() => !!quiz.value && (!data.value?.next || !data.value.next.position));
+const next = computed(() => {
+  const row = data.value?.next;
+  if (!row || quizFirst.value || (row.isLive && !liveSchedule.value.some((entry) => entry.lessonId === row.id)))
+    return null;
+  return row;
+});
+const scheduled = computed(() => liveSchedule.value.filter((row) => row.lessonId !== next.value?.id));
+const resume = computed(() =>
+  next.value && next.value.position > 0 && next.value.position < next.value.durationSeconds
+    ? duration(next.value.position)
+    : "",
+);
+const quizLink = computed(() => (quiz.value ? rowLink(base, quiz.value.itemId, quiz.value) : undefined));
 const upcoming = computed(() => (next.value?.isLive && next.value.startsAt ? next.value.startsAt : null));
 const lessonLink = (row: { itemId: string; lessonId?: string; id?: string }) =>
   `${base}/items/${row.itemId}/lessons/${row.lessonId ?? row.id}`;
@@ -46,6 +72,7 @@ const banner = computed(() => {
           })
         : t("study.first_soon"),
     };
+  if (quizFirst.value && quiz.value) return { title: quiz.value.title, text: quiz.value.subject };
   if (!next.value) return { title: t("study.nothing_open"), text: t("study.nothing_open_text") };
   return {
     title: next.value.title,
@@ -109,25 +136,22 @@ useEventListener(import.meta.client ? document : null, "visibilitychange", () =>
           <div class="min-w-0">
             <p class="inline-flex h-[34px] items-center gap-2 rounded-full glass-flat px-3.5 text-[15px] font-semibold">
               <UiStar :size="13" halo />
-              {{ $t(next ? "study.next" : "study.done") }}
+              {{ $t(quizFirst ? "study.quiz" : resume ? "study.continue" : next ? "study.next" : "study.done") }}
             </p>
-            <h1 class="mt-3 text-h1 font-bold">{{ banner.title }}</h1>
+            <h1 class="mt-3 text-h1 font-bold [overflow-wrap:anywhere]">{{ banner.title }}</h1>
             <p class="mt-2.5 text-lead text-on-deep">
               {{ banner.text }}
             </p>
             <div class="mt-5 flex flex-wrap gap-3 md:mt-[21px]">
-              <UiButton v-if="next" variant="light" :icon="upcoming ? 'video' : 'play'" :to="lessonLink(next)">
-                {{ $t("study.enter") }}
+              <UiButton v-if="quizFirst && quiz" variant="light" icon="clipboard-check" :to="quizLink">
+                {{ t(quiz.state === "running" ? "watching.resumeQuiz" : "study.go_quiz") }}
               </UiButton>
-              <UiButton
-                v-if="data.schedule.length"
-                variant="glass"
-                class="max-md:hidden"
-                @click="$el.querySelector('#schedule')?.scrollIntoView({ behavior: 'smooth', block: 'center' })"
-              >
-                {{ $t("study.schedule") }}
+              <UiButton v-else-if="next" variant="light" :icon="upcoming ? 'video' : 'play'" :to="lessonLink(next)">
+                {{
+                  resume ? t("study.resume", { time: resume }) : t(upcoming ? "watching.liveDetails" : "study.enter")
+                }}
               </UiButton>
-              <UiButton v-else-if="!next" variant="light" :to="`${base}/plan`">{{ $t("study.see_plan") }}</UiButton>
+              <UiButton v-else variant="light" :to="`${base}/plan`">{{ $t("study.see_plan") }}</UiButton>
             </div>
           </div>
           <div v-if="tiles.length" class="grid shrink-0 grid-cols-2 gap-3 md:gap-4">
@@ -148,6 +172,47 @@ useEventListener(import.meta.client ? document : null, "visibilitychange", () =>
         </div>
       </section>
 
+      <div
+        v-if="scheduled.length || (quiz && !quizFirst)"
+        class="mt-4 grid gap-3 md:grid-cols-[repeat(auto-fit,minmax(310px,1fr))]"
+      >
+        <NuxtLink
+          v-if="quiz && !quizFirst"
+          :to="quizLink"
+          class="flex items-center gap-3 rounded-2xl glass-card p-4 text-[15px] hover:bg-wash"
+        >
+          <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-wash text-acc">
+            <Icon name="lucide:clipboard-check" class="text-[22px]" />
+          </span>
+          <span class="min-w-0 flex-1">
+            <b class="block text-acc">{{ t(quiz.state === "running" ? "watching.resumeQuiz" : "study.go_quiz") }}</b>
+            {{ quiz.subject }} · {{ quiz.title }}
+          </span>
+          <Icon name="lucide:chevron-left" />
+        </NuxtLink>
+        <NuxtLink
+          v-for="row in scheduled"
+          :key="row.lessonId"
+          :to="lessonLink(row)"
+          class="flex items-center gap-3 rounded-2xl glass-card p-4 text-[15px] hover:bg-wash"
+        >
+          <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-goldbg text-gold">
+            <Icon name="lucide:video" class="text-[22px]" />
+          </span>
+          <span class="min-w-0 flex-1">
+            <b class="block text-gold">
+              {{
+                Date.parse(row.startsAt) <= now.getTime()
+                  ? t("access.liveNow")
+                  : t("watching.nextLive", { day: monthDate(row.startsAt), time: clockLong(row.startsAt) })
+              }}
+            </b>
+            {{ row.subject }} · {{ row.lesson }}
+          </span>
+          <Icon name="lucide:chevron-left" />
+        </NuxtLink>
+      </div>
+
       <StudyStats v-if="stage" :stage="stage" class="mt-5 md:mt-8" />
 
       <div
@@ -159,14 +224,16 @@ useEventListener(import.meta.client ? document : null, "visibilitychange", () =>
               <h2 class="text-h2 font-bold">{{ $t("section.subject") }}</h2>
               <p class="text-body text-mut">{{ $t("study.subjects_of", { term: term?.name }) }}</p>
             </div>
-            <NuxtLink
-              :to="`${base}/plan`"
-              class="shrink-0 text-body font-semibold text-acc hover:underline max-md:hidden"
-            >
+            <NuxtLink :to="`${base}/plan`" class="shrink-0 text-body font-semibold text-acc hover:underline">
               {{ $t("study.all_plan") }}
             </NuxtLink>
           </div>
           <StudySubjects :subjects="subjects" :base="base" />
+          <template v-if="quizzes.length">
+            <h2 class="mt-8 text-h2 font-bold md:mt-10">{{ $t("study.quizzes") }}</h2>
+            <p class="mb-4 text-body text-mut md:mb-5">{{ $t("study.quizzes_of", { term: term?.name }) }}</p>
+            <StudyQuizzes :quizzes="quizzes" :empty="$t('study.no_term_quizzes')" />
+          </template>
           <template v-if="readings.length">
             <h2 class="mt-8 text-h2 font-bold md:mt-10">{{ $t("section.reading") }}</h2>
             <p class="mb-4 text-body text-mut md:mb-5">{{ $t("study.books_of", { term: term?.name }) }}</p>
@@ -174,25 +241,6 @@ useEventListener(import.meta.client ? document : null, "visibilitychange", () =>
           </template>
         </section>
         <aside class="space-y-6">
-          <UiCard v-if="data.schedule.length" id="schedule">
-            <h2 class="text-h3 font-bold">{{ $t("study.day_next", { day: weekday(data.schedule[0]!.startsAt) }) }}</h2>
-            <NuxtLink
-              v-for="row in data.schedule"
-              :key="row.lessonId"
-              :to="lessonLink(row)"
-              class="flex items-center border-b border-line py-[13.5px] last:border-0"
-            >
-              <b class="w-[66px] shrink-0 text-body font-semibold leading-[26px] text-acc md:w-[68px]">
-                {{ clock(row.startsAt) }}
-              </b>
-              <UiSubjectIcon
-                size="small"
-                class="me-3"
-                :subject="{ title: row.subject, field: row.field, icon: row.icon }"
-              />
-              <span class="text-[15px]">{{ row.subject }}</span>
-            </NuxtLink>
-          </UiCard>
           <NuxtLink
             v-if="data.bookExam"
             :to="

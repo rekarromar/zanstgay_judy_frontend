@@ -1,33 +1,38 @@
-<!-- <StudyTermItems :items="term.items" :base="base" /> → subjects and books of a term, each in its own tab -->
+<!-- <StudyTermItems :items="term.items" :base="base" /> → subjects, quizzes and books of a term, each in its own tab -->
 <script setup lang="ts">
 import type { ItemView } from "~~/shared/types/study";
 
-const { items } = defineProps<{ items: ItemView[]; base: string }>();
-const sections = computed(() => sectionsOf(items).filter((section) => section.items.length));
-const chosen = ref<"subject" | "reading">("subject");
-const section = computed(() => sections.value.find((row) => row.kind === chosen.value) ?? sections.value[0]);
+const { t } = useI18n();
+const { items, base } = defineProps<{ items: ItemView[]; base: string }>();
+const subjects = computed(() => items.filter((item) => item.type === "subject"));
+const books = computed(() => items.filter((item) => item.type === "reading"));
+const quizzes = computed(() => quizzesOf(base, subjects.value));
+
+const tabs = computed(() => [
+  ...(subjects.value.length
+    ? [
+        { value: "subject", icon: "play", label: t("section.subject"), count: subjects.value.length },
+        { value: "quiz", icon: "clipboard-check", label: t("study.quizzes"), count: quizzes.value.length },
+      ]
+    : []),
+  ...(books.value.length
+    ? [{ value: "reading", icon: "book-open", label: t("section.reading"), count: books.value.length }]
+    : []),
+]);
+const chosen = ref("subject");
+const kind = computed({
+  get: () => (tabs.value.find((tab) => tab.value === chosen.value) ?? tabs.value[0])?.value ?? "subject",
+  set: (value) => (chosen.value = value),
+});
 </script>
 
 <template>
-  <div v-if="section">
-    <div class="mb-4 flex gap-1.5 rounded-xl bg-wash p-1.5 md:mb-5 md:w-fit" role="tablist">
-      <button
-        v-for="row in sections"
-        :key="row.kind"
-        type="button"
-        role="tab"
-        class="flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 text-body font-semibold transition md:px-7"
-        :class="row.kind === section.kind ? 'bg-card text-acc shadow-sm' : 'text-mut hover:text-acc'"
-        :aria-selected="row.kind === section.kind"
-        @click="chosen = row.kind"
-      >
-        <Icon :name="row.kind === 'reading' ? 'lucide:book-open' : 'lucide:play'" class="text-[19px]" />
-        {{ $t(`section.${row.kind}`) }} ({{ num(row.items.length) }})
-      </button>
-    </div>
-    <div :key="section.kind" class="page-in">
-      <StudyBooks v-if="section.kind === 'reading'" :books="section.items" :base="base" />
-      <StudySubjects v-else :subjects="section.items" :base="base" />
+  <div v-if="tabs.length">
+    <UiTabs v-model="kind" class="mb-4 md:mb-5" :tabs="tabs" />
+    <div>
+      <StudyBooks v-if="kind === 'reading'" :books="books" :base="base" />
+      <StudyQuizzes v-else-if="kind === 'quiz'" :quizzes="quizzes" :empty="$t('study.no_term_quizzes')" />
+      <StudySubjects v-else :subjects="subjects" :base="base" />
     </div>
   </div>
 </template>

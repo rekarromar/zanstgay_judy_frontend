@@ -39,7 +39,10 @@ async function logout() {
         </div>
       </div>
       <template v-for="group in groups" :key="group.key">
-        <h2 class="relative mb-1.5 mt-[18px] text-[12.5px] font-semibold leading-6 text-[#b4c2d1]">
+        <h2
+          v-if="group.key !== 'home'"
+          class="relative mb-1.5 mt-[18px] text-[12.5px] font-semibold leading-6 text-[#b4c2d1]"
+        >
           {{ $t(`admin.menu.${group.key}`) }}
         </h2>
         <div class="relative grid grid-cols-2 gap-2">
@@ -47,6 +50,7 @@ async function logout() {
             v-for="item in group.items"
             :key="item.key"
             :to="item.to"
+            :aria-current="active === item.key ? 'page' : undefined"
             class="flex h-[52px] items-center gap-2 rounded-[14px] px-3 text-[14px] font-semibold"
             :class="active === item.key ? 'glass' : 'glass-dark'"
             @click="open = false"

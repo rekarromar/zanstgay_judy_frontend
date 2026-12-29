@@ -8,6 +8,7 @@ const {
   percent: asPercent,
 } = defineProps<{
   label?: string;
+  ariaLabel?: string;
   type?: string;
   icon?: string;
   placeholder?: string;
@@ -65,6 +66,8 @@ const text = computed({
         v-if="rows"
         :id="id"
         v-model="model"
+        :aria-label="ariaLabel ?? (!label ? placeholder : undefined)"
+        :required="required"
         :rows="rows"
         :placeholder="placeholder"
         :maxlength="maxlength"
@@ -82,6 +85,7 @@ const text = computed({
         v-else
         :id="id"
         v-model="text"
+        :aria-label="ariaLabel ?? (!label ? placeholder : undefined)"
         @focus="typing = true"
         @blur="typing = false"
         :type="inputType"

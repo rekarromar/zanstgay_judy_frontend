@@ -30,6 +30,8 @@ const form = reactive({
   disabled: false,
 });
 
+const initial = ref("");
+const editor = useGuardedDialog(toRef(dialog, "open"), () => JSON.stringify(form) !== initial.value, busy);
 function reach(row: Staff) {
   if (row.role === "owner") return t("admin.staff.everything");
   if (row.role === "teacher") return row.cohorts.map((cohort) => cohort.name).join("، ") || t("admin.staff.nothing");
@@ -59,6 +61,7 @@ function open(row: Staff | null) {
     cohortIds: row?.cohorts.map((cohort) => cohort.id) ?? [],
     disabled: row?.disabled ?? false,
   });
+  initial.value = JSON.stringify(form);
   Object.assign(dialog, { open: true, row });
 }
 
@@ -79,6 +82,15 @@ async function save() {
     cohortIds: form.role === "teacher" ? form.cohortIds : [],
   };
   const row = dialog.row;
+  if (
+    ((row && row.disabled !== form.disabled) || (form.role === "owner" && row?.role !== "owner")) &&
+    !window.confirm(
+      t(form.disabled ? "manage.disable" : form.role === "owner" ? "manage.owner" : "manage.enable", {
+        name: form.name,
+      }),
+    )
+  )
+    return;
   if (
     !(await run(
       () =>
@@ -152,7 +164,7 @@ async function save() {
       </AdminCard>
     </div>
 
-    <UiDialog v-model="dialog.open" :title="dialog.row?.name ?? $t('admin.staff.new')" :text="dialog.row?.username">
+    <UiDialog v-model="editor" :title="dialog.row?.name ?? $t('admin.staff.new')" :text="dialog.row?.username">
       <form class="space-y-4" autocomplete="off" @submit.prevent="save">
         <UiInput v-model="form.name" small required icon="user" :maxlength="100" :label="$t('admin.name')" />
         <UiInput
@@ -216,7 +228,7 @@ async function save() {
           >
             {{ $t("common.save") }}
           </UiButton>
-          <UiButton size="form" variant="plain" @click="dialog.open = false">{{ $t("admin.cancel") }}</UiButton>
+          <UiButton size="form" variant="plain" @click="editor = false">{{ $t("admin.cancel") }}</UiButton>
         </div>
       </form>
     </UiDialog>

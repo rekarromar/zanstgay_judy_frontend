@@ -3,7 +3,11 @@
 import type { Question } from "~~/shared/types/admin";
 
 const { question, owner } = defineProps<{ question?: Question | null; owner?: Record<string, string> }>();
-const emit = defineEmits<{ done: [removed?: boolean] }>();
+const emit = defineEmits<{
+  done: [removed?: boolean];
+  created: [row: { id: string; prompt: string; difficulty: string }];
+  dirty: [value: boolean];
+}>();
 const { t } = useI18n();
 const api = useApi();
 const { run, busy } = useAction();
@@ -17,9 +21,14 @@ const form = reactive({
   options: ["", ""] as string[],
 });
 
+const initial = ref("");
+const changed = computed(() => !!initial.value && JSON.stringify(form) !== initial.value);
+useUnsaved(changed);
+watch(changed, (value) => emit("dirty", value), { flush: "sync" });
 watch(
   () => question,
-  (row) =>
+  (row) => {
+    if (changed.value) return;
     Object.assign(form, {
       prompt: row?.prompt ?? "",
       kind: row?.kind ?? "single_choice",
@@ -27,7 +36,9 @@ watch(
       explanation: row?.explanation ?? "",
       right: Math.max(0, row?.options.findIndex((option) => option.isCorrect) ?? 0),
       options: row?.options.map((option) => option.label) ?? ["", "", "", ""],
-    }),
+    });
+    initial.value = JSON.stringify(form);
+  },
   { immediate: true },
 );
 
@@ -57,35 +68,40 @@ async function save() {
     explanation: form.explanation.trim() || null,
     options,
   };
-  if (
-    !(await run(
-      () =>
-        question
-          ? api.patch(`/admin/questions/${question.id}`, body)
-          : api.post("/admin/questions", { ...owner, ...body }),
-      t("common.saved"),
-    ))
-  )
-    return;
-  if (!question)
+  const result = await run(
+    () =>
+      question
+        ? api.patch<{ id: string }>(`/admin/questions/${question.id}`, body)
+        : api.post<{ id: string }>("/admin/questions", { ...owner, ...body }),
+    t("common.saved"),
+  );
+  if (!result) return;
+  if (!question) {
+    emit("created", { id: result.id, prompt: body.prompt, difficulty: body.difficulty });
     Object.assign(form, {
       prompt: "",
       explanation: "",
       right: 0,
       options: form.kind === "true_false" ? form.options : ["", "", "", ""],
     });
+  }
+  initial.value = JSON.stringify(form);
   emit("done");
 }
 
 async function remove() {
   if (!(await run(() => api.delete(`/admin/questions/${question!.id}`), t("admin.deleted")))) return;
   removing.value = false;
+  initial.value = "";
   emit("done", true);
 }
 </script>
 
 <template>
   <form @submit.prevent="save">
+    <p v-if="question?.exams" class="mb-3 rounded-xl bg-goldbg p-3 text-[14px] text-gold">
+      {{ t("manage.sharedQuestion", { count: num(question.exams) }) }}
+    </p>
     <UiInput
       v-model="form.prompt"
       small
@@ -174,7 +190,21 @@ async function remove() {
       :maxlength="2000"
       :label="$t('admin.questions.explanation')"
     />
-    <UiButton type="submit" size="form" block class="mt-3" :loading="busy">{{ $t("common.save") }}</UiButton>
+    <UiButton
+      type="submit"
+      size="form"
+      block
+      class="mt-3"
+      :disabled="
+        (!owner && !question) ||
+        !form.prompt.trim() ||
+        !form.options[form.right]?.trim() ||
+        form.options.filter((row) => row.trim()).length < 2
+      "
+      :loading="busy"
+    >
+      {{ $t("common.save") }}
+    </UiButton>
     <button
       v-if="question"
       type="button"

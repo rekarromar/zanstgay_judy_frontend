@@ -12,7 +12,14 @@ export interface AdminCohort {
   inviteOpen: boolean;
 }
 interface Context {
-  programs: Array<{ id: string; slug: string; title: string; isPrimary: boolean }>;
+  programs: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    isPrimary: boolean;
+    delivery: "cohort" | "open" | "both";
+    status: string;
+  }>;
   cohorts: AdminCohort[];
 }
 
@@ -36,12 +43,22 @@ export const useAdminAuthStore = defineStore("admin-auth", {
       const find = (id?: string) => state.context.programs.find((row) => row.id === id);
       return find(state.programId) ?? find(own) ?? state.context.programs[0] ?? null;
     },
-    requests: (state) => state.context.cohorts.reduce((sum, row) => sum + row.requests, 0),
+    groups(): AdminCohort[] {
+      return this.context.cohorts.filter((row) => row.programId === this.program?.id);
+    },
+    requests(): number {
+      return this.groups.reduce((sum, row) => sum + row.requests, 0);
+    },
   },
   actions: {
     // Is this role enough?
     can(role: keyof typeof RANK) {
-      return !!this.staff && RANK[this.staff.role] >= RANK[role];
+      if (!this.staff || RANK[this.staff.role] < RANK[role]) return false;
+      return (
+        role !== "manager" ||
+        this.staff.role === "owner" ||
+        this.staff.programs.some((row) => row.programId === this.program?.id && row.role === "manager")
+      );
     },
     hydrate(): Promise<void> {
       if (this.hydrated) return Promise.resolve();
@@ -62,21 +79,29 @@ export const useAdminAuthStore = defineStore("admin-auth", {
     async refresh() {
       this.context = (await apiFetch<Context>("/admin/context")).data;
       const saved = this.cohortId || localStorage.getItem("judi-cohort") || "";
-      this.cohortId = this.context.cohorts.some((row) => row.id === saved)
-        ? saved
-        : (this.context.cohorts[0]?.id ?? "");
-      this.programId ||= localStorage.getItem("judi-program") ?? "";
+      const requested = this.programId || localStorage.getItem("judi-program");
+      const own = this.context.cohorts.find((row) => row.id === saved) ?? this.context.cohorts[0];
+      this.programId =
+        this.context.programs.find((row) => row.id === requested)?.id ??
+        own?.programId ??
+        this.context.programs[0]?.id ??
+        "";
+      this.cohortId = this.groups.find((row) => row.id === saved)?.id ?? this.groups[0]?.id ?? "";
     },
     choose(id: string) {
+      if (!this.context.cohorts.some((row) => row.id === id)) return;
       this.cohortId = id;
       localStorage.setItem("judi-cohort", id);
       this.setProgram(this.cohort?.programId ?? "");
     },
     // Changing the program also moves to a group of it, when it has one.
     chooseProgram(id: string) {
+      if (!this.context.programs.some((row) => row.id === id)) return;
       this.setProgram(id);
-      const group = this.context.cohorts.find((row) => row.programId === id);
-      if (group && this.cohort?.programId !== id) this.choose(group.id);
+      if (this.cohort?.programId !== id) {
+        this.cohortId = this.groups[0]?.id ?? "";
+        localStorage.setItem("judi-cohort", this.cohortId);
+      }
     },
     setProgram(id: string) {
       this.programId = id;

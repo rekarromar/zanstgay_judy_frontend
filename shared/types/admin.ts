@@ -30,6 +30,10 @@ export interface PlanItem {
   bookId: string | null;
   // The source book of a subject.
   sourceId: string | null;
+  sourceTitle: string | null;
+  subjectStatus: "draft" | "published" | "archived" | null;
+  missing: number;
+  uses: number;
   status: "hidden" | "open";
   isRequired: boolean;
   examId: string | null;
@@ -74,9 +78,84 @@ export interface PlanLesson {
   status: "hidden" | "open";
 }
 
+// Plan page: a quiz or the last exam of a subject.
+export interface PlanExam {
+  id: string;
+  lessonId: string | null;
+  title: string;
+  questionCount: number;
+  drawMode: "pick" | "random";
+  chosen: number;
+  isPublished: boolean;
+  durationMinutes: number;
+  passPercent: number;
+  maxAttempts: number;
+}
+
+// Plan page: a section of a subject with everything inside it.
+export interface PlanSection {
+  id: string;
+  title: string;
+  status: string;
+  lessons: PlanLesson[];
+  quizzes: PlanExam[];
+  resources: Array<{ id: string; kind: "file" | "note"; title: string }>;
+}
+
+export interface SubjectOption {
+  id: string;
+  title: string;
+  field: string;
+  status: "draft" | "published";
+  icon: string | null;
+  book: string | null;
+  teacher: string | null;
+  places: string[];
+  uses: number;
+}
+
+export interface PreviewSection {
+  title: string;
+  rows: Array<{
+    id: string;
+    type: "exam" | "lesson";
+    title: string;
+    videoId?: string | null;
+    durationSeconds?: number;
+    status?: "hidden" | "open" | "live";
+    liveStartsAt?: string | null;
+    ready?: boolean;
+    previewState?: string;
+  }>;
+}
+
 // A question of an exam.
+// The new questions read from an Excel file or a text.
+export interface NewQuestion {
+  prompt: string;
+  kind: "single_choice" | "true_false";
+  difficulty: "easy" | "medium" | "hard";
+  explanation: string | null;
+  options: Array<{ label: string; isCorrect: boolean }>;
+}
+
+// A place that holds questions: a subject, a book, or the last exam of a part.
+export interface QuestionBank {
+  value: string;
+  label: string;
+  kind: "subject" | "book" | "final";
+  partId: string;
+  stageId: string;
+  count: number;
+  subject: { title: string; field: string | null; icon: string | null } | null;
+}
+
 export interface Question {
   id: string;
+  // Its bank: one of these three.
+  subjectId: string | null;
+  bookId: string | null;
+  nodeId: string | null;
   prompt: string;
   kind: "single_choice" | "true_false";
   difficulty: "easy" | "medium" | "hard";
@@ -122,7 +201,8 @@ export interface MotivationItem {
   videoId: string | null;
   durationSeconds: number | null;
   status: "draft" | "published";
-  post: { id: string; status: "scheduled" | "sent"; publishAt: string; seen: number } | null;
+  // How many learners saw it.
+  seen: number;
 }
 
 // Page editor: one input of a section.

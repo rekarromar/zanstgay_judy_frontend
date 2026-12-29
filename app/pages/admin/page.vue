@@ -165,6 +165,7 @@ function tidy(part: Record<string, any>, fields: PageField[]) {
 }
 
 async function save(publish = false) {
+  if (publish && !window.confirm(t("manage.website"))) return;
   for (const { part, fields } of Object.values(SECTIONS).flat()) {
     const target = part ? page.value![part] : page.value!;
     if (target) tidy(target, fields);
@@ -197,7 +198,7 @@ useEventListener(
   "message",
   (event: MessageEvent) => event.origin === location.origin && event.data === "judi-ready" && show(),
 );
-useEventListener("beforeunload", (event: BeforeUnloadEvent) => changed.value && event.preventDefault());
+useUnsaved(changed);
 </script>
 
 <template>

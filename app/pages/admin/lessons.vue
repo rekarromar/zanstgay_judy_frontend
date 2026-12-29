@@ -16,15 +16,17 @@ definePageMeta({ layout: "admin", middleware: "admin-auth", role: "manager" });
 const { t } = useI18n();
 useHead({ title: () => t("admin.menu.lessons") });
 const auth = useAdminAuthStore();
+const route = useRoute();
 const LIMIT = 20;
 const page = ref(1);
 const text = ref("");
 const subjectId = ref("");
-const video = ref<"all" | "none">("all");
+const video = ref<"all" | "none">(route.query.video === "none" ? "none" : "all");
 const { data, error, loading, refresh } = useLoad<{ sections: Section[]; lessons: Lesson[] }>(() =>
   auth.program ? `/admin/programs/${auth.program.id}/lessons` : null,
 );
 const plan = usePlanPlaces();
+const { releaseOf, refreshReleases } = useLessonReleases();
 const { stages, terms, items, stageId, termId, nameOf, isHere } = plan;
 
 // Subjects of the chosen stage and term, in the order of the plan.
@@ -47,24 +49,48 @@ const found = computed(() => {
       (row) =>
         places.value.has(row.subjectId) &&
         (!subjectId.value || row.subjectId === subjectId.value) &&
-        (video.value === "all" || !row.videoId) &&
-        row.title.includes(query),
+        (video.value === "all" || !recorded(row.videoId, row.durationSeconds)) &&
+        [row.title, labelOf(places.value.get(row.subjectId)!)].some((value) => value.includes(query)),
     )
     .sort((a, b) => order.indexOf(a.subjectId) - order.indexOf(b.subjectId) || a.number - b.number);
 });
 const itemOf = (row: Lesson): PlanItem => places.value.get(row.subjectId)!;
-// Where a new lesson can go: sections of the shown subjects.
+function labelOf(item: PlanItem) {
+  const paths = subjects.value.filter((row) => row.subjectId === item.subjectId).map((row) => nameOf(row.nodeId));
+  return [item.title, paths.join(" / "), item.teacher, item.sourceTitle].filter(Boolean).join(" · ");
+}
 const sections = computed(() =>
-  subjects.value
+  [...places.value.values()]
     .filter((item) => !subjectId.value || item.subjectId === subjectId.value)
-    .flatMap((item) =>
-      (data.value?.sections ?? [])
-        .filter((section) => section.subjectId === item.subjectId)
-        .map((section) => ({ value: section.id, label: `${item.title}، ${section.title}` })),
-    ),
+    .flatMap((item) => {
+      const choices = (data.value?.sections ?? []).filter((section) => section.subjectId === item.subjectId);
+      return choices.length
+        ? choices.map((section) => ({
+            value: section.id,
+            label: [labelOf(item), section.title].join(" · "),
+            uses: item.uses,
+          }))
+        : [{ value: "first:" + item.subjectId, label: labelOf(item), uses: item.uses }];
+    }),
 );
 const dialog = reactive({ open: false, row: null as Lesson | null });
 const open = (row: Lesson | null) => Object.assign(dialog, { open: true, row });
+
+watch(
+  [data, plan.data, () => route.query.new, () => route.query.lesson],
+  ([rows, layout, create, edit]) => {
+    if (!rows || !layout || (!create && !edit)) return;
+    const row = rows.lessons.find((row) => row.id === edit);
+    if (row) open(row);
+    else if (create && sections.value.length) open(null);
+    navigateTo({ query: { ...route.query, new: undefined, lesson: undefined } }, { replace: true });
+  },
+  { immediate: true },
+);
+
+async function saved() {
+  await Promise.all([refresh(), plan.refresh(), auth.cohort ? refreshReleases() : undefined]);
+}
 
 // Videos saved without a length: learners cannot finish them.
 const broken = computed(() => (data.value?.lessons ?? []).filter((row) => row.videoId && !row.durationSeconds));
@@ -87,7 +113,7 @@ const columns = computed(() => [
   { key: "title", label: t("admin.plan.lesson"), width: "40%" },
   { key: "subject", label: t("admin.subject"), width: "25%" },
   { key: "term", label: t("admin.term"), width: "20%" },
-  { key: "time", label: t("admin.time") },
+  { key: "time", label: t("admin.state"), width: "20%" },
   { key: "go", width: "62px" },
 ]);
 </script>
@@ -95,12 +121,14 @@ const columns = computed(() => [
 <template>
   <div>
     <AdminHead :title="$t('admin.menu.lessons')" :text="$t('admin.lessons.text')">
-      <AdminProgramSelect />
-      <UiButton size="md" icon="plus" :disabled="!sections.length" @click="open(null)">
+      <UiButton v-if="!places.size && data && plan.data.value" size="md" icon="plus" to="/admin/add-subject">
+        {{ $t("admin.plan.add_subject") }}
+      </UiButton>
+      <UiButton v-else size="md" icon="plus" :disabled="!sections.length" @click="open(null)">
         {{ $t("admin.plan.new_lesson") }}
       </UiButton>
     </AdminHead>
-    <UiLoadError v-if="error" :error="error" @retry="refresh()" />
+    <UiLoadError v-if="error || plan.error.value" :error="error || plan.error.value" @retry="saved" />
     <UiSkeleton v-else-if="loading || !plan.data.value" class="h-[660px] rounded-2xl" />
     <div
       v-if="broken.length"
@@ -120,7 +148,7 @@ const columns = computed(() => [
           :aria-label="$t('admin.subject')"
           :options="[
             { value: '', label: $t('admin.lessons.all_subjects') },
-            ...[...places.values()].map((item) => ({ value: item.subjectId!, label: item.title })),
+            ...[...places.values()].map((item) => ({ value: item.subjectId!, label: labelOf(item) })),
           ]"
         />
         <UiInput v-model="text" small icon="search" class="w-full md:w-[220px]" :placeholder="$t('admin.find')" />
@@ -157,8 +185,17 @@ const columns = computed(() => [
           <span class="line-clamp-2 text-[13.5px] leading-5">{{ nameOf(itemOf(row).nodeId) }}</span>
         </template>
         <template #time="{ row }">
-          <template v-if="row.videoId">{{ duration(row.durationSeconds) }}</template>
-          <UiChip v-else small tone="clay">{{ $t("admin.plan.no_video") }}</UiChip>
+          <AdminLessonStatus
+            :row="releaseOf(itemOf(row).id, row.id)"
+            :ready="recorded(row.videoId, row.durationSeconds)"
+            :draft="itemOf(row).subjectStatus === 'draft'"
+          />
+          <span v-if="recorded(row.videoId, row.durationSeconds)" class="block text-[13px] text-mut">
+            {{ duration(row.durationSeconds) }}
+          </span>
+          <span v-else-if="itemOf(row).subjectStatus === 'draft'" class="block text-[13px] text-clay">
+            {{ t("hub.missing") }}
+          </span>
         </template>
         <template #go><Icon name="lucide:pencil" class="ms-auto !block text-[18px] text-acc" /></template>
         <template #phone="{ row }">
@@ -167,21 +204,30 @@ const columns = computed(() => [
             <div class="min-w-0 flex-1">
               <b class="line-clamp-2 text-[15px] font-semibold leading-6">{{ row.title }}</b>
               <span class="block truncate text-[13px] leading-5 text-mut">
-                {{ itemOf(row).title }}، {{ $t("study.lesson_number", { number: num(row.number) }) }}
+                {{ itemOf(row).title }} · {{ nameOf(itemOf(row).nodeId) }}
               </span>
+              <AdminLessonStatus
+                :row="releaseOf(itemOf(row).id, row.id)"
+                :ready="recorded(row.videoId, row.durationSeconds)"
+                :draft="itemOf(row).subjectStatus === 'draft'"
+              />
             </div>
           </div>
         </template>
       </AdminTable>
-      <UiEmpty v-if="!found.length" icon="play" :text="$t('admin.nothing_found')" />
+      <UiEmpty v-if="!items.some((item) => item.subjectId)" icon="book-open" :text="$t('desk.firstSubject')">
+        <UiButton size="md" to="/admin/add-subject">{{ $t("admin.plan.add_subject") }}</UiButton>
+      </UiEmpty>
+      <UiEmpty v-else-if="!found.length" icon="play" :text="$t('admin.nothing_found')" />
       <AdminPager v-model="page" :limit="LIMIT" :total="found.length" />
     </AdminCard>
     <AdminPlanLessonDialog
       v-model="dialog.open"
       :lesson="dialog.row"
-      :section-id="dialog.row?.sectionId ?? sections[0]?.value ?? ''"
+      :section-id="dialog.row?.sectionId ?? (sections.length === 1 ? sections[0]?.value : '') ?? ''"
       :sections="dialog.row ? undefined : sections"
-      @done="refresh()"
+      :shared="dialog.row ? places.get(dialog.row.subjectId)?.uses : undefined"
+      @done="saved"
     />
   </div>
 </template>

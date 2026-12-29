@@ -1,9 +1,11 @@
 import type { PlanItem, PlanNode } from "~~/shared/types/admin";
 
+export const usePlanHistory = () => useState<Record<string, string>>("plan-history", () => ({}));
+
 // The plan of the current program, and the stage and term chosen in a list.
 export function usePlanPlaces() {
   const auth = useAdminAuthStore();
-  const plan = useLoad<{ nodes: PlanNode[]; items: PlanItem[] }>(() =>
+  const plan = useLoad<{ levels: { depth: number; name: string }[]; nodes: PlanNode[]; items: PlanItem[] }>(() =>
     auth.program ? `/admin/programs/${auth.program.id}/nodes` : null,
   );
   const stageId = ref("");

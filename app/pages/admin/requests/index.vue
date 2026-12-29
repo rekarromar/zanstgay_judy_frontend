@@ -17,7 +17,7 @@ const api = useApi();
 const status = ref<Status>("pending");
 const path = useCohortPath("/requests?status=");
 const { data, error, loading, refresh } = useLoad<Requests>(() => (path() ? path() + status.value : null));
-const elsewhere = computed(() => auth.context.cohorts.find((row) => row.requests && row.id !== auth.cohortId));
+const elsewhere = computed(() => auth.groups.find((row) => row.requests && row.id !== auth.cohortId));
 const large = useMediaQuery("(width >= 768px)");
 const chosen = ref("");
 const current = computed(() => data.value?.rows.find((row) => row.id === chosen.value) ?? data.value?.rows[0]);

@@ -55,6 +55,32 @@ interface Named {
   icon?: string | null;
 }
 
+// Address of an uploaded icon; the other icons are names of drawings.
+export const iconFile = (icon?: string | null) => (icon?.endsWith(".png") ? `/api/v1/subject-icons/${icon}` : null);
+
+// Any picture becomes a small square PNG, with nothing cut off.
+export async function iconPicture(file: File): Promise<Blob> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const size = 256;
+    const width = image.naturalWidth || size;
+    const height = image.naturalHeight || size;
+    const scale = size / Math.max(width, height);
+    const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
+    const left = (size - width * scale) / 2;
+    const top = (size - height * scale) / 2;
+    canvas.getContext("2d")!.drawImage(image, left, top, width * scale, height * scale);
+    return await new Promise((done, fail) =>
+      canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error("Empty picture"))), "image/png"),
+    );
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 // The chosen icon, else one that fits the name, else the one of its field.
 export function subjectIcon({ title, field, icon }: Named): string {
   return icon || BY_NAME.find(([words]) => words.test(title))?.[1] || BY_FIELD[field ?? ""] || "book-open-text";

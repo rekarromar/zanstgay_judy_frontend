@@ -3,6 +3,7 @@ interface Picked {
   id: string;
   prompt: string;
   difficulty: string;
+  cohortId?: string | null;
 }
 interface Rules {
   title: string;
@@ -22,6 +23,9 @@ interface Exam extends Rules {
   isPublished: boolean;
   parent: string;
   bank: number;
+  available: number;
+  sectionId: string | null;
+  lessonId: string | null;
   bankOf: Record<string, string | null>;
   questions: Picked[];
   cohort: { opensAt: string | null; closesAt: string | null; lessonsRequiredFor: "none" | "online" | "all" } | null;
@@ -32,7 +36,8 @@ const { t } = useI18n();
 const auth = useAdminAuthStore();
 const api = useApi();
 const { run, busy } = useAction();
-const id = useRoute().params.id as string;
+const route = useRoute();
+const id = route.params.id as string;
 const { data, error, loading, refresh } = useLoad<Exam>(
   () => `/admin/exams/${id}${auth.cohortId ? `?cohortId=${auth.cohortId}` : ""}`,
 );
@@ -51,6 +56,50 @@ const rules = reactive<Rules>({
 });
 const dates = reactive({ opensAt: "", closesAt: "", lessonsRequiredFor: "online" as "none" | "online" | "all" });
 const questions = ref<Picked[]>([]);
+const snapshot = () => JSON.stringify([rules, dates, questions.value.map((row) => row.id)]);
+const initial = ref("");
+// Opened from a subject: go back to the tab it came from.
+const back = computed(() => {
+  const item = route.query.item;
+  if (!item) return "/admin/exams";
+  return `/admin/plan?item=${item}&view=${data.value?.kind === "subject_final" ? "final" : "quizzes"}`;
+});
+const changed = computed(() => !!initial.value && snapshot() !== initial.value);
+useUnsaved(changed);
+const publish = ref(false);
+const writing = ref(false);
+const writingDirty = ref(false);
+const questionDialog = useGuardedDialog(writing, () => writingDirty.value);
+watch(writing, () => (writingDirty.value = false));
+const questionOwner = computed(() =>
+  Object.fromEntries(
+    Object.entries({ ...data.value?.bankOf, sectionId: data.value?.sectionId }).filter(
+      (row): row is [string, string] => !!row[1],
+    ),
+  ),
+);
+const missing = computed(() =>
+  rules.drawMode === "pick" ? !questions.value.length : (data.value?.available ?? 0) < (rules.questionCount || 1),
+);
+const badDates = computed(
+  () => !!auth.cohort && !!dates.opensAt && !!dates.closesAt && dates.opensAt >= dates.closesAt,
+);
+const valid = computed(
+  () =>
+    rules.title.trim() &&
+    !!rules.durationMinutes &&
+    !!rules.maxAttempts &&
+    !badDates.value &&
+    questions.value.length <= 200,
+);
+function created(row: Picked) {
+  writing.value = false;
+  if (data.value) {
+    data.value.bank++;
+    if (!data.value.lessonId) data.value.available++;
+  }
+  if (rules.drawMode === "pick") questions.value = [...questions.value, row];
+}
 const dialog = ref<"bank" | "preview" | "remove" | null>(null);
 const bankText = ref("");
 const show = (name: "bank" | "preview" | "remove") =>
@@ -74,7 +123,8 @@ watch(
       closesAt: local(row.cohort?.closesAt),
       lessonsRequiredFor: row.cohort?.lessonsRequiredFor ?? "online",
     });
-    questions.value = [...row.questions];
+    questions.value = row.questions.filter((entry) => !entry.cohortId);
+    initial.value = snapshot();
   },
   { immediate: true },
 );
@@ -99,33 +149,40 @@ const LEVELS = { easy: "ok", medium: "gold", hard: "clay" } as const;
 
 // Rules, questions and the dates of this group are saved together.
 async function save(isPublished = data.value!.isPublished) {
-  const done = await run(async () => {
-    if (rules.drawMode === "pick")
-      await api.put(`/admin/exams/${id}/questions`, {
-        questionIds: questions.value.map((row) => row.id),
-        cohortId: null,
-      });
-    await api.patch(`/admin/exams/${id}`, {
-      ...rules,
-      title: rules.title.trim(),
-      durationMinutes: rules.durationMinutes ?? undefined,
-      maxAttempts: rules.maxAttempts || 1,
-      passPercent: rules.passPercent ?? 0,
-      questionCount: Math.max(1, rules.drawMode === "pick" ? questions.value.length : (rules.questionCount ?? 1)),
-      isPublished,
-    });
-    if (auth.cohortId)
-      await api.put(`/admin/exams/${id}/cohorts/${auth.cohortId}`, {
-        opensAt: moment(dates.opensAt),
-        closesAt: moment(dates.closesAt),
-        lessonsRequiredFor: dates.lessonsRequiredFor,
-      });
-  }, t("common.saved"));
-  if (done) await refresh();
+  if (!valid.value || (isPublished && missing.value)) return;
+  const done = await run(
+    () =>
+      api.put(`/admin/exams/${id}/setup`, {
+        rules: {
+          ...rules,
+          title: rules.title.trim(),
+          passPercent: rules.passPercent ?? 0,
+          questionCount: Math.max(1, rules.drawMode === "pick" ? questions.value.length : (rules.questionCount ?? 1)),
+          isPublished,
+        },
+        questionIds: rules.drawMode === "pick" ? questions.value.map((row) => row.id) : undefined,
+        cohort: auth.cohortId
+          ? {
+              id: auth.cohortId,
+              opensAt: moment(dates.opensAt),
+              closesAt: moment(dates.closesAt),
+              lessonsRequiredFor: dates.lessonsRequiredFor,
+            }
+          : undefined,
+      }),
+    t("common.saved"),
+  );
+  if (!done) return;
+  publish.value = false;
+  initial.value = snapshot();
+  await refresh();
 }
 
 async function remove() {
-  if (await run(() => api.delete(`/admin/exams/${id}`), t("admin.deleted"))) await navigateTo("/admin/exams");
+  if (await run(() => api.delete(`/admin/exams/${id}`), t("admin.deleted"))) {
+    initial.value = "";
+    await navigateTo(back.value);
+  }
 }
 </script>
 
@@ -137,13 +194,64 @@ async function remove() {
       <UiSkeleton class="h-[600px] rounded-2xl" />
     </div>
     <template v-else>
-      <AdminHead :title="data.title" :text="data.parent" back="/admin/exams" :back-text="$t('admin.menu.exams')">
+      <AdminHead
+        :title="data.title"
+        :text="data.parent"
+        :back="back"
+        :back-text="route.query.item ? data.parent : $t('admin.menu.exams')"
+      >
         <UiButton size="md" variant="plain" icon="eye" @click="preview = true">{{ $t("admin.as_learner") }}</UiButton>
-        <UiButton v-if="!data.isPublished" size="md" variant="plain" icon="globe" :disabled="busy" @click="save(true)">
+        <UiButton
+          v-if="!data.isPublished"
+          size="md"
+          variant="plain"
+          icon="globe"
+          :disabled="busy || !valid || missing"
+          @click="publish = true"
+        >
           {{ $t("admin.publish") }}
         </UiButton>
-        <UiButton size="md" icon="check" :loading="busy" @click="save()">{{ $t("common.save") }}</UiButton>
+        <UiButton
+          size="md"
+          icon="check"
+          :disabled="!valid || (data.isPublished && missing)"
+          :loading="busy"
+          @click="save()"
+        >
+          {{ $t("common.save") }}
+        </UiButton>
       </AdminHead>
+      <div class="mb-4 flex flex-wrap items-center gap-3 rounded-2xl glass-card p-4">
+        <UiChip :tone="data.isPublished ? 'ok' : 'off'">
+          {{ t(data.isPublished ? "manage.published" : "admin.draft") }}
+        </UiChip>
+        <span
+          class="min-w-[160px] flex-1 text-[15px]"
+          :class="badDates || missing ? 'text-clay' : 'text-mut'"
+          role="status"
+        >
+          {{
+            badDates
+              ? t("manage.dates")
+              : missing
+                ? t(rules.drawMode === "pick" ? "manage.questions" : "manage.enough", { count: num(data.available) })
+                : changed
+                  ? t("desk.unsaved")
+                  : t("manage.examScope")
+          }}
+        </span>
+        <UiButton
+          v-if="rules.drawMode === 'pick' && data.bank && missing"
+          size="md"
+          icon="list-checks"
+          @click="picking = true"
+        >
+          {{ t("admin.exams.from_bank") }}
+        </UiButton>
+        <UiButton size="md" variant="plain" icon="plus" @click="writing = true">
+          {{ t("admin.questions.new") }}
+        </UiButton>
+      </div>
       <div class="grid items-start gap-4 md:gap-6 xl:grid-cols-[minmax(0,1fr)_352px]">
         <AdminCard :title="$t('admin.exams.rules')">
           <div class="mt-2 grid gap-4 md:grid-cols-2">
@@ -193,7 +301,7 @@ async function remove() {
             />
           </div>
         </AdminCard>
-        <AdminCard :title="$t('admin.exams.for_group')">
+        <AdminCard :title="auth.cohort ? t('hub.cohort', { name: auth.cohort.name }) : t('admin.exams.for_group')">
           <p v-if="!auth.cohort" class="mt-2 text-[14px] text-mut">{{ $t("admin.no_group_yet") }}</p>
           <div v-else class="mt-2 space-y-4">
             <UiDate
@@ -201,6 +309,7 @@ async function remove() {
               small
               moment
               :label="$t('admin.exams.opens')"
+              :aria-invalid="badDates"
               :placeholder="$t('admin.exams.with_lesson')"
             />
             <UiDate
@@ -220,7 +329,7 @@ async function remove() {
               <p class="text-[14px] leading-6 text-mut">
                 {{
                   rules.drawMode === "random"
-                    ? $t("admin.exams.random", { count: num(rules.questionCount ?? 0), all: num(data.bank) })
+                    ? $t("admin.exams.random", { count: num(rules.questionCount ?? 0), all: num(data.available) })
                     : $t("admin.exams.chosen", { count: num(questions.length), all: num(data.bank) })
                 }}
               </p>
@@ -300,7 +409,13 @@ async function remove() {
                 "
               />
               <div class="flex gap-2">
-                <UiButton v-if="data.isPublished" size="sm" variant="plain" :disabled="busy" @click="save(false)">
+                <UiButton
+                  v-if="data.isPublished"
+                  size="sm"
+                  variant="plain"
+                  :disabled="busy || !valid"
+                  @click="publish = true"
+                >
                   {{ $t("admin.make_draft") }}
                 </UiButton>
                 <UiButton size="sm" variant="danger" @click="removing = true">{{ $t("admin.exams.remove") }}</UiButton>
@@ -310,6 +425,32 @@ async function remove() {
         </AdminCard>
       </div>
 
+      <UiDialog v-model="questionDialog" :title="t('admin.questions.new')" :text="data.parent">
+        <AdminQuestionForm :owner="questionOwner" @dirty="writingDirty = $event" @created="created" />
+      </UiDialog>
+      <UiDialog
+        v-model="publish"
+        :title="t(data.isPublished ? 'admin.make_draft' : 'admin.publish')"
+        :text="rules.title"
+      >
+        <p>{{ t(data.isPublished ? "manage.unpublishExam" : "manage.publishExam") }}</p>
+        <p v-if="auth.cohort" class="mt-2 text-[15px] text-mut">
+          {{ t("manage.groupDates", { name: auth.cohort.name }) }}
+        </p>
+        <div class="mt-4 flex gap-2">
+          <UiButton
+            size="form"
+            :variant="data.isPublished ? 'danger' : 'main'"
+            :loading="busy"
+            @click="save(!data.isPublished)"
+          >
+            {{ t(data.isPublished ? "admin.make_draft" : "admin.publish") }}
+          </UiButton>
+          <UiButton size="form" variant="plain" :disabled="busy" @click="publish = false">
+            {{ t("admin.cancel") }}
+          </UiButton>
+        </div>
+      </UiDialog>
       <UiDialog
         v-model="picking"
         wide

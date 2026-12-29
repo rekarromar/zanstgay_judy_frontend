@@ -7,6 +7,7 @@ interface Exam {
   parent: string;
   nodeIds: string[];
   learners: number;
+  missingQuestions: boolean;
   state: State;
 }
 type Tab = "all" | "waiting" | "open" | "draft";
@@ -19,15 +20,35 @@ const api = useApi();
 const route = useRoute();
 const { run, busy } = useAction();
 const { data, error, loading, refresh } = useLoad<{ members: number; rows: Exam[] }>(() =>
-  auth.cohortId ? `/admin/exams?cohortId=${auth.cohortId}` : null,
+  auth.cohortId
+    ? `/admin/exams?cohortId=${auth.cohortId}`
+    : auth.programId
+      ? `/admin/exams?programId=${auth.programId}`
+      : null,
 );
 const large = useMediaQuery("(width >= 768px)");
-const tab = ref<Tab>("all");
+const tab = ref<Tab>(route.query.tab === "draft" ? "draft" : "all");
 const chosen = ref(String(route.query.exam ?? ""));
 const adding = reactive({ open: false, kind: "subject_final", place: "", title: "" });
 const inTab = (row: Exam, value: Tab) =>
   value === "all" || row.state === value || (value === "draft" && row.state === "no_questions");
-const { stages, terms, stageId, termId, chosen: place, isHere } = usePlanPlaces();
+const { data: plan, stages, terms, stageId, termId, chosen: place, isHere, nameOf } = usePlanPlaces();
+const dialog = useGuardedDialog(toRef(adding, "open"), () => !!adding.title.trim() || !!adding.place, busy);
+function start() {
+  Object.assign(adding, { open: true, title: "", place: "" });
+  sectionId.value = "";
+}
+function placeLabel(row: Exam) {
+  return [row.parent, ...row.nodeIds.map(nameOf)].filter(Boolean).join(" · ");
+}
+watch(
+  () => auth.programId,
+  () => {
+    chosen.value = "";
+    stageId.value = "";
+    adding.open = false;
+  },
+);
 const here = computed(() => data.value?.rows.filter((row) => !place.value || row.nodeIds.some(isHere)) ?? []);
 const tabs = computed(() =>
   (["all", "waiting", "open", "draft"] as Tab[]).map((value) => ({
@@ -64,28 +85,41 @@ function show(row: Exam) {
 }
 
 // Places a new exam can belong to.
-const { data: plan } = useLoad<{
-  nodes: Array<{ id: string; name: string; parentId: string | null; finalId: string | null }>;
-  items: Array<{ title: string; subjectId: string | null; bookId: string | null; examId: string | null }>;
-}>(() => (adding.open && auth.program ? `/admin/programs/${auth.program.id}/nodes` : null));
-const { data: subject } = useLoad<{ finalId: string | null; sections: Array<{ id: string; title: string }> }>(() =>
+const { data: subject } = useLoad<{ sections: Array<{ id: string; title: string }> }>(() =>
   adding.open && adding.kind === "section_quiz" && adding.place ? `/admin/subjects/${adding.place}` : null,
 );
 const sectionId = ref("");
+watch(
+  () => route.query.new,
+  (create) => {
+    if (create) {
+      start();
+      navigateTo({ query: { ...route.query, new: undefined } }, { replace: true });
+    }
+  },
+  { immediate: true },
+);
 const places = computed(() => {
   if (adding.kind === "node_final")
     return (plan.value?.nodes ?? [])
-      .filter((row) => !row.finalId)
+      .filter((row) => !row.finalId && isHere(row.id))
       .map((row) => ({
         value: row.id,
-        label: [row.name, plan.value!.nodes.find((node) => node.id === row.parentId)?.name].filter(Boolean).join("، "),
+        label: nameOf(row.id),
       }));
   const book = adding.kind === "book_exam";
   return [
     ...new Map(
       (plan.value?.items ?? [])
-        .filter((row) => (book ? row.bookId && !row.examId : row.subjectId))
-        .map((row) => [book ? row.bookId! : row.subjectId!, row.title]),
+        .filter(
+          (row) =>
+            isHere(row.nodeId) &&
+            (book ? row.bookId && !row.examId : row.subjectId && (adding.kind !== "subject_final" || !row.examId)),
+        )
+        .map((row) => [
+          book ? row.bookId! : row.subjectId!,
+          [row.title, nameOf(row.nodeId), row.teacher, row.sourceTitle].filter(Boolean).join(" · "),
+        ]),
     ).entries(),
   ].map(([value, label]) => ({ value, label }));
 });
@@ -112,14 +146,17 @@ async function add() {
       title: adding.title.trim() || t(`admin.exams.kind.${adding.kind}`),
     }),
   );
-  if (made) await navigateTo(`/admin/exams/${made.id}`);
+  if (made) {
+    adding.open = false;
+    await navigateTo(`/admin/exams/${made.id}`);
+  }
 }
 </script>
 
 <template>
   <div>
     <AdminHead :title="$t('admin.menu.exams')" :text="$t('admin.exams.text')">
-      <UiButton size="md" icon="plus" @click="adding.open = true">{{ $t("admin.exams.new") }}</UiButton>
+      <UiButton size="md" icon="plus" @click="start">{{ $t("admin.exams.new") }}</UiButton>
     </AdminHead>
     <AdminPlanSelects v-model:stage="stageId" v-model:term="termId" class="mb-4" :stages="stages" :terms="terms" />
     <AdminTabs v-model="tab" :tabs="tabs" />
@@ -130,7 +167,7 @@ async function add() {
         <AdminTable tall :columns="columns" :rows="rows" opens :active="large ? current?.id : null" @open="show">
           <template #title="{ row }">
             <b class="block truncate text-[15px] font-semibold leading-6">{{ row.title }}</b>
-            <span class="block truncate text-[12.5px] leading-5 text-mut">{{ row.parent }}</span>
+            <span class="block truncate text-[12.5px] leading-5 text-mut">{{ placeLabel(row) }}</span>
           </template>
           <template #learners="{ row }">{{ learners(row) }}</template>
           <template #state="{ row }">
@@ -139,7 +176,7 @@ async function add() {
           <template #go><Icon name="lucide:chevron-left" class="ms-auto !block text-[19px] text-mut" /></template>
           <template #phone="{ row }">
             <b class="block text-[15px] font-semibold leading-6">{{ row.title }}</b>
-            <span class="block text-[13px] leading-6 text-mut">{{ row.parent }}</span>
+            <span class="block text-[13px] leading-6 text-mut">{{ placeLabel(row) }}</span>
             <span class="mt-1.5 flex items-center justify-between text-[14px]">
               <UiChip small :tone="TONES[row.state]">{{ $t(`admin.exams.state.${row.state}`) }}</UiChip>
               {{ learners(row) }}
@@ -151,7 +188,7 @@ async function add() {
       <AdminExamResults v-if="current && large" :key="current.id" :exam-id="current.id" @done="refresh()" />
     </div>
 
-    <UiDialog v-model="adding.open" :title="$t('admin.exams.new')">
+    <UiDialog v-model="dialog" :title="$t('admin.exams.new')" :text="t('manage.examDraft')">
       <form class="space-y-4" @submit.prevent="add">
         <UiSelect
           v-model="adding.kind"
@@ -183,6 +220,12 @@ async function add() {
             ...subject.sections.map((row) => ({ value: row.id, label: row.title })),
           ]"
         />
+        <p v-if="plan && !places.length" class="rounded-xl bg-wash p-3 text-[14px] text-acc">
+          {{ t("manage.noExamPlaces") }}
+        </p>
+        <p v-if="adding.kind === 'section_quiz' && subject && !subject.sections.length" class="text-[14px] text-gold">
+          {{ t("admin.releases.no_sections") }}
+        </p>
         <UiInput
           v-model="adding.title"
           small
@@ -200,7 +243,7 @@ async function add() {
           >
             {{ $t("admin.add") }}
           </UiButton>
-          <UiButton size="form" variant="plain" @click="adding.open = false">{{ $t("admin.cancel") }}</UiButton>
+          <UiButton size="form" variant="plain" @click="dialog = false">{{ $t("admin.cancel") }}</UiButton>
         </div>
       </form>
     </UiDialog>

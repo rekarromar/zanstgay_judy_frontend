@@ -1,4 +1,4 @@
-<!-- <AdminMotivationDialog v-model="open" :item="item" kind="video" :program-id="id" @done="refresh()" /> → adds, edits, plans or deletes a video, short or quote -->
+<!-- <AdminMotivationDialog v-model="open" :item="item" :program-id="id" @done="refresh()" /> → adds, edits or deletes a quote, video or reel -->
 <script setup lang="ts">
 import type { MotivationItem } from "~~/shared/types/admin";
 
@@ -11,68 +11,70 @@ const { run, busy } = useAction();
 const removing = ref(false);
 const error = ref<string | null>(null);
 const form = reactive({
-  kind: "video" as MotivationItem["kind"],
+  kind: "short" as MotivationItem["kind"],
   title: "",
   text: "",
   arabic: "",
   source: "",
   video: "",
-  minutes: null as number | null,
-  seconds: null as number | null,
-  day: "",
-  time: "",
 });
-const planned = computed(() => item?.post?.status === "scheduled");
+const length = reactive({ videoId: "", seconds: 0, reading: false });
+const quote = computed(() => form.kind === "quote");
+const videoId = computed(() => (quote.value ? null : youtubeId(form.video)));
+const kinds = computed(() =>
+  (["short", "video", "quote"] as const).map((value) => ({ value, label: t(`admin.motivation.kind.${value}`) })),
+);
 
 watch(open, (on) => {
   if (!on) return;
   removing.value = false;
   error.value = null;
-  const { day, time } = planned.value ? fromMoment(item!.post!.publishAt) : { day: "", time: "" };
-  const seconds = item?.durationSeconds ?? null;
   Object.assign(form, {
-    kind: item?.kind ?? "video",
+    kind: item?.kind ?? "short",
     title: item?.title ?? "",
     text: item?.text ?? "",
     arabic: item?.arabic ?? "",
     source: item?.source ?? "",
     video: item?.videoId ? `https://youtu.be/${item.videoId}` : "",
-    minutes: seconds === null ? null : Math.floor(seconds / 60),
-    seconds: seconds === null ? null : seconds % 60,
-    day,
-    time: time || "09:00",
   });
+  Object.assign(length, { videoId: item?.videoId ?? "", seconds: item?.durationSeconds ?? 0, reading: false });
 });
 
-// Without a day the item stays as it is; with a day it is planned or moved.
+// A link of a reel chooses the reel by itself.
+watch(
+  () => form.video,
+  (link) => {
+    error.value = null;
+    if (!item && link.includes("/shorts/")) form.kind = "short";
+    else if (!item && link.includes("watch?")) form.kind = "video";
+  },
+);
+
+// The length is read from YouTube.
+watch(videoId, async (id) => {
+  if (!id || (id === length.videoId && length.seconds)) return;
+  Object.assign(length, { videoId: id, seconds: 0, reading: true });
+  const seconds = await detectYouTubeDuration(id).catch(() => 0);
+  if (length.videoId === id) Object.assign(length, { seconds, reading: false });
+});
+
 async function save() {
-  const quote = form.kind === "quote";
-  const videoId = quote ? null : youtubeId(form.video);
-  error.value = quote || videoId ? null : t("admin.bad_video");
+  error.value = quote.value || videoId.value ? null : t("admin.bad_video");
   if (error.value) return;
-  const body = quote
+  const body = quote.value
     ? { text: form.text.trim(), arabic: form.arabic.trim() || null, source: form.source.trim() || null }
-    : { title: form.title.trim(), videoId, durationSeconds: (form.minutes ?? 0) * 60 + (form.seconds ?? 0) || null };
-  const posts = `/admin/programs/${programId}/motivation/posts`;
-  const done = await run(async () => {
-    const id =
-      item?.id ??
-      (
-        await api.post<{ id: string }>("/admin/motivation/items", {
-          programId,
-          kind: form.kind,
-          status: "draft",
-          ...body,
-        })
-      ).id;
-    if (item) await api.patch(`/admin/motivation/items/${id}`, body);
-    const at = { day: form.day, ...(!quote && { time: form.time }) };
-    if (planned.value && form.day) await api.patch(`${posts}/${item!.post!.id}`, at);
-    else if (planned.value) await api.delete(`${posts}/${item!.post!.id}`);
-    else if (form.day) await api.post(posts, { itemId: id, ...at });
-  }, t("common.saved"));
+    : { title: form.title.trim(), videoId: videoId.value, durationSeconds: length.seconds || null };
+  const all = { ...body, status: "published" };
+  const done = await run(
+    () =>
+      item
+        ? api.patch(`/admin/motivation/items/${item.id}`, all)
+        : api.post("/admin/motivation/items", { programId, kind: form.kind, ...all }),
+    t(item ? "common.saved" : "admin.motivation.published"),
+  );
+  if (!done) return;
+  open.value = false;
   emit("done");
-  if (done) open.value = false;
 }
 
 async function remove() {
@@ -84,24 +86,26 @@ async function remove() {
 </script>
 
 <template>
-  <UiDialog v-model="open" :title="$t(item ? 'admin.motivation.edit' : 'admin.motivation.new_video')">
+  <UiDialog
+    v-model="open"
+    :title="$t(item ? 'admin.motivation.edit' : 'admin.motivation.new')"
+    :text="item ? undefined : $t('admin.motivation.new_text')"
+  >
     <form class="space-y-4" @submit.prevent="save">
-      <template v-if="form.kind === 'quote'">
+      <AdminSegment v-if="!item" v-model="form.kind" wide :options="kinds" :label="$t('admin.motivation.what')" />
+      <template v-if="quote">
         <UiInput v-model="form.arabic" small :rows="2" quran :maxlength="1000" :label="$t('admin.motivation.arabic')" />
-        <UiInput v-model="form.text" small :rows="2" :maxlength="1000" :label="$t('admin.motivation.meaning')" />
+        <UiInput
+          v-model="form.text"
+          small
+          required
+          :rows="2"
+          :maxlength="1000"
+          :label="$t('admin.motivation.meaning')"
+        />
         <UiInput v-model="form.source" small icon="file-text" :maxlength="200" :label="$t('admin.motivation.source')" />
       </template>
       <template v-else>
-        <AdminSegment
-          v-if="!item"
-          v-model="form.kind"
-          wide
-          :options="[
-            { value: 'video', label: $t('admin.motivation.kind.video') },
-            { value: 'short', label: $t('admin.motivation.kind.short') },
-          ]"
-        />
-        <UiInput v-model="form.title" small required icon="pencil" :maxlength="200" :label="$t('admin.name')" />
         <UiInput
           v-model="form.video"
           small
@@ -110,38 +114,25 @@ async function remove() {
           icon="link"
           :error="error"
           :label="$t('admin.plan.video')"
-          placeholder="https://youtu.be/"
+          :placeholder="form.kind === 'short' ? 'https://youtube.com/shorts/' : 'https://youtu.be/'"
         />
-        <div class="grid grid-cols-2 gap-3">
-          <UiInput v-model="form.minutes" small type="number" icon="clock" :max="1439" :label="$t('admin.minutes')" />
-          <UiInput v-model="form.seconds" small type="number" icon="clock" :max="59" :label="$t('admin.seconds')" />
+        <UiInput v-model="form.title" small required icon="pencil" :maxlength="200" :label="$t('admin.name')" />
+        <div v-if="videoId" class="flex items-center gap-4 rounded-xl bg-wash p-3">
+          <UiVideoCover
+            plain
+            :reel="form.kind === 'short'"
+            :video-id="videoId"
+            :class="form.kind === 'short' ? 'w-20' : 'w-36'"
+          />
+          <span class="text-[14px] font-semibold text-acc" role="status">
+            {{ length.reading ? $t("admin.lessons.reading") : length.seconds ? duration(length.seconds) : "" }}
+          </span>
         </div>
       </template>
-      <div
-        v-if="item?.post?.status !== 'sent' || form.kind === 'quote'"
-        class="grid gap-3"
-        :class="form.kind !== 'quote' && 'grid-cols-2'"
-      >
-        <UiDate
-          v-model="form.day"
-          small
-          long
-          :min="localDay()"
-          :label="$t('admin.motivation.send_day')"
-          :placeholder="$t('admin.motivation.no_day')"
-        />
-        <UiDate v-if="form.kind !== 'quote'" v-model="form.time" small time :label="$t('admin.time')" />
-      </div>
-      <button
-        v-if="form.day"
-        type="button"
-        class="!mt-2 text-[14px] font-semibold text-acc hover:underline"
-        @click="form.day = ''"
-      >
-        {{ $t("admin.motivation.clear_day") }}
-      </button>
       <div class="flex flex-wrap gap-2">
-        <UiButton type="submit" size="form" class="flex-1" :loading="busy">{{ $t("common.save") }}</UiButton>
+        <UiButton type="submit" size="form" class="flex-1" :disabled="length.reading && !quote" :loading="busy">
+          {{ $t(item ? "common.save" : "admin.publish") }}
+        </UiButton>
         <UiButton size="form" variant="plain" class="flex-1" @click="open = false">{{ $t("admin.cancel") }}</UiButton>
         <UiButton v-if="item" size="form" variant="danger" :disabled="busy" @click="remove">
           {{ $t(removing ? "admin.delete_sure" : "admin.delete") }}

@@ -76,7 +76,7 @@ const waiting = computed(() =>
     }),
     to: {
       requests: "/admin/requests",
-      results: `/admin/exams?exam=${row.examId}`,
+      results: `/admin/exams/${row.examId}/results`,
       no_questions: `/admin/exams/${row.examId}`,
       quotes: "/admin/motivation",
       certificates: "/admin/certificates",
@@ -110,13 +110,9 @@ const marked = computed(() => {
 <template>
   <div>
     <AdminHead :title="$t('admin.menu.overview')" :text="today" />
+    <AdminStart />
     <UiLoadError v-if="error" :error="error" @retry="refresh()" />
-    <UiEmpty v-else-if="!auth.cohortId" icon="layers" :text="$t('admin.no_group_yet')">
-      <UiButton v-if="auth.can('manager')" size="md" icon="plus" to="/admin/groups/new">
-        {{ $t("admin.groups.new") }}
-      </UiButton>
-    </UiEmpty>
-    <div v-else-if="loading || !data" class="space-y-6">
+    <div v-else-if="auth.cohortId && (loading || !data)" class="space-y-6">
       <UiSkeleton
         v-for="height in ['h-[326px]', 'h-[372px]', 'h-[140px]']"
         :key="height"
@@ -124,8 +120,11 @@ const marked = computed(() => {
         :class="height"
       />
     </div>
-    <div v-else class="grid gap-4 md:gap-6 xl:grid-cols-[minmax(0,1fr)_352px]">
-      <section class="relative overflow-hidden rounded-[20px] px-[18px] py-4 text-white md:p-[26px] xl:col-span-2">
+    <div v-else-if="data && auth.cohortId" class="grid gap-4 md:gap-6 xl:grid-cols-[minmax(0,1fr)_352px]">
+      <section
+        v-if="data.nextDay && data.cohort.status !== 'finished'"
+        class="relative overflow-hidden rounded-[20px] px-[18px] py-4 text-white md:p-[26px] xl:col-span-2"
+      >
         <UiScene />
         <div class="relative flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
@@ -175,7 +174,7 @@ const marked = computed(() => {
             <NuxtLink
               v-if="row.state !== 'ready'"
               :to="`/admin/releases?item=${row.itemId}&lesson=${row.lessonId}`"
-              class="mt-1.5 grid h-[30px] place-items-center rounded-[9px] bg-cream text-[12.5px] font-semibold text-night-card max-md:hidden"
+              class="mt-1.5 grid min-h-[36px] shrink-0 place-items-center rounded-[9px] bg-cream px-2 text-[12.5px] font-semibold text-night-card"
             >
               {{ $t(`admin.overview.fix.${row.state}`) }}
             </NuxtLink>
@@ -197,17 +196,9 @@ const marked = computed(() => {
               <h3 class="text-[15px] font-semibold leading-[22px]">{{ row.head }}</h3>
               <p class="text-[14px] leading-[22px] text-mut">{{ row.text }}</p>
             </div>
-            <UiButton variant="plain" size="sm" class="max-md:!hidden" @click="openWaiting(row)">
+            <UiButton variant="plain" size="sm" @click="openWaiting(row)">
               {{ $t(`admin.waiting.${row.kind}.do`) }}
             </UiButton>
-            <button
-              type="button"
-              class="text-mut md:hidden"
-              :aria-label="$t(`admin.waiting.${row.kind}.do`)"
-              @click="openWaiting(row)"
-            >
-              <Icon name="lucide:chevron-left" class="!block text-[19px]" />
-            </button>
           </li>
         </ul>
         <UiEmpty v-if="!waiting.length" icon="check" :text="$t('admin.overview.nothing')" />
@@ -279,7 +270,14 @@ const marked = computed(() => {
               class="flex min-h-[39px] items-center gap-3 text-[14px] leading-5"
             >
               <UiStar :size="15" :color="fieldColor(row.field)" />
-              <span class="min-w-0 flex-1">{{ row.title }}</span>
+              <NuxtLink
+                v-if="auth.can('manager')"
+                :to="`/admin/plan?item=${row.id}&view=progress`"
+                class="min-w-0 flex-1 font-semibold text-acc hover:underline"
+              >
+                {{ row.title }}
+              </NuxtLink>
+              <span v-else class="min-w-0 flex-1">{{ row.title }}</span>
               <UiProgressBar
                 :value="row.progress"
                 :label="row.title"

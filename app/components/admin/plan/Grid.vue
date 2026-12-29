@@ -39,11 +39,14 @@ watch(
         <span class="text-[13.5px] leading-6 text-mut">
           {{ kind === "reading" ? item.author : (item.teacher ?? $t("admin.plan.no_teacher")) }}
         </span>
+        <span v-if="item.sourceTitle" class="mt-1 line-clamp-2 text-[13px] text-mut">{{ item.sourceTitle }}</span>
         <span class="mt-auto flex flex-wrap gap-1.5 pt-3">
           <template v-if="kind === 'subject'">
             <UiChip small :tone="item.lessons ? 'info' : 'clay'">
               {{ $t("admin.plan.lessons_count", { count: num(item.lessons) }) }}
             </UiChip>
+            <UiChip v-if="item.subjectStatus === 'draft'" small tone="gold">{{ $t("admin.draft") }}</UiChip>
+            <UiChip v-if="item.missing" small tone="clay" icon="video-off">{{ num(item.missing) }}</UiChip>
           </template>
           <template v-else>
             <UiChip small :tone="item.pageCount ? 'info' : 'clay'">

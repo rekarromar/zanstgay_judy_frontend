@@ -60,6 +60,24 @@ const rules = reactive<Record<Mode, Rule & { on: boolean }>>({
   online: { mode: "online", on: true, capacity: 60, gender: null, minAge: 15, maxAge: 35 },
 });
 const who = ref<Mode | null>(null);
+const snapshot = () => JSON.stringify([form, rules]);
+const initial = ref(snapshot());
+const dirty = computed(() => initial.value !== snapshot());
+useUnsaved(dirty);
+const dateProblem = computed(
+  () =>
+    !!(
+      (form.startsAt && form.endsAt && form.endsAt < form.startsAt) ||
+      (form.inviteOpensAt && form.inviteExpiresAt && form.inviteExpiresAt < form.inviteOpensAt)
+    ),
+);
+const hasMode = computed(() => MODES.some((mode) => rules[mode].on));
+watch(
+  () => form.programId,
+  () => {
+    if (isNew) form.nodeId = "";
+  },
+);
 const { data: plan } = useLoad<{ nodes: Array<{ id: string; name: string; depth: number; order: number }> }>(() =>
   form.programId ? `/admin/programs/${form.programId}/nodes` : null,
 );
@@ -92,6 +110,7 @@ watch(
       Object.assign(rules[mode], row.modes.find((rule) => rule.mode === mode) ?? {}, {
         on: row.modes.some((rule) => rule.mode === mode),
       });
+    initial.value = snapshot();
   },
   { immediate: true },
 );
@@ -107,6 +126,13 @@ const ageText = (rule: Rule) =>
         : t("admin.groups.any_age");
 
 async function save() {
+  if (!form.name.trim() || !hasMode.value || dateProblem.value) return;
+  if (
+    form.status === "finished" &&
+    data.value?.status !== "finished" &&
+    !window.confirm(t("manage.finishGroup", { name: form.name }))
+  )
+    return;
   const at = (day: string, time = "00:00") => (day ? toMoment(day, time) : null);
   const { programId, sequential, chatUrl, nodeId, ...rest } = form;
   const body = {
@@ -139,13 +165,16 @@ async function save() {
     t(isNew ? "admin.groups.created" : "common.saved"),
   );
   if (!done) return;
+  initial.value = snapshot();
   await auth.refresh();
+  auth.choose(done.id);
   if (isNew) await navigateTo("/admin/groups");
   else await refresh();
 }
 
 // A new code stops the old link.
 async function renew() {
+  if (dirty.value || !window.confirm(t("manage.renew", { name: form.name }))) return;
   if (await run(() => api.post(`/admin/cohorts/${id}/invite`, { renew: true }), t("admin.groups.renewed")))
     await refresh();
 }
@@ -163,6 +192,9 @@ async function copy() {
     <UiLoadError v-if="error" :error="error" @retry="refresh()" />
     <UiSkeleton v-else-if="loading" class="h-[640px] rounded-2xl" />
     <form v-else @submit.prevent="save">
+      <p v-if="dateProblem || !hasMode" class="mb-4 rounded-xl bg-claybg p-3 text-[15px] text-clay" role="alert">
+        {{ t(dateProblem ? "manage.dates" : "manage.mode") }}
+      </p>
       <AdminHead
         :title="data?.name ?? $t('admin.groups.new')"
         :text="$t('admin.groups.form_text')"
@@ -174,7 +206,7 @@ async function copy() {
           type="submit"
           size="md"
           icon="check"
-          :disabled="!form.name.trim() || !MODES.some((mode) => rules[mode].on)"
+          :disabled="!form.name.trim() || !hasMode || dateProblem"
           :loading="busy"
         >
           {{ $t(isNew ? "admin.create" : "common.save") }}
@@ -200,7 +232,15 @@ async function copy() {
                 icon="book-open"
                 class="md:col-span-2"
                 :label="$t('admin.programs.one')"
-                :options="auth.context.programs.map((row) => ({ value: row.id, label: row.title }))"
+                :options="
+                  auth.context.programs
+                    .filter(
+                      (row) =>
+                        auth.can('owner') ||
+                        auth.staff?.programs.some((grant) => grant.programId === row.id && grant.role === 'manager'),
+                    )
+                    .map((row) => ({ value: row.id, label: row.title }))
+                "
               />
               <UiDate v-model="form.startsAt" small long :label="$t('admin.groups.start')" />
               <UiSelect
@@ -290,7 +330,14 @@ async function copy() {
               </p>
               <div class="mt-2 flex gap-2">
                 <UiButton size="sm" variant="plain" icon="copy" @click="copy">{{ $t("admin.copy") }}</UiButton>
-                <UiButton size="sm" variant="plain" icon="refresh-cw" :disabled="busy" @click="renew">
+                <UiButton
+                  size="sm"
+                  variant="plain"
+                  icon="refresh-cw"
+                  :disabled="busy || dirty"
+                  :title="dirty ? t('desk.switch') : undefined"
+                  @click="renew"
+                >
                   {{ $t("admin.groups.renew") }}
                 </UiButton>
               </div>

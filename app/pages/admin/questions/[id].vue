@@ -5,6 +5,7 @@ definePageMeta({ layout: "admin", middleware: "admin-auth", role: "manager" });
 const { t } = useI18n();
 useHead({ title: () => t("admin.questions.edit") });
 const { data, error, refresh } = useLoad<Question>(`/admin/questions/${useRoute().params.id}`);
+const back = computed(() => (data.value ? `/admin/questions?bank=${bankKey(data.value)}` : "/admin/questions"));
 </script>
 
 <template>
@@ -18,11 +19,11 @@ const { data, error, refresh } = useLoad<Question>(`/admin/questions/${useRoute(
             : $t('admin.questions.unused')
           : ''
       "
-      back="/admin/questions"
+      :back="back"
       :back-text="$t('admin.menu.questions')"
     />
     <UiLoadError v-if="error" :error="error" @retry="refresh()" />
     <UiSkeleton v-else-if="!data" class="h-[560px] rounded-2xl" />
-    <AdminCard v-else><AdminQuestionForm :question="data" @done="navigateTo('/admin/questions')" /></AdminCard>
+    <AdminCard v-else><AdminQuestionForm :question="data" @done="navigateTo(back)" /></AdminCard>
   </div>
 </template>

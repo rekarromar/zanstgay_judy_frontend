@@ -19,6 +19,8 @@ const changed = computed(
   () =>
     unlock.value !== item.unlockPercent || !!file.value || (pages.value || null) !== (book.value?.pageCount ?? null),
 );
+const deleted = ref(false);
+useUnsaved(() => changed.value && !deleted.value);
 const path = `/admin/programs/${programId}/nodes/${item.nodeId}/items/${item.id}`;
 
 async function save(body: Record<string, unknown>) {
@@ -53,7 +55,10 @@ async function addExam() {
 }
 
 async function remove() {
-  if (await run(() => api.delete(path), t("admin.deleted"))) emit("done", item.nodeId);
+  if (await run(() => api.delete(path), t("admin.deleted"))) {
+    deleted.value = true;
+    emit("done", item.nodeId);
+  }
 }
 </script>
 

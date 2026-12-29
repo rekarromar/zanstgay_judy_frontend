@@ -1,6 +1,7 @@
 <script setup lang="ts">
 interface Group {
   id: string;
+  programId: string;
   name: string;
   status: "planned" | "running" | "finished";
   term: { name: string; openedAt: string | null } | null;
@@ -24,17 +25,22 @@ const api = useApi();
 const toast = useToast();
 const { run, busy } = useAction();
 const { data, error, loading, refresh } = useLoad<Group[]>("/admin/cohorts");
+const programGroups = computed(() => data.value?.filter((row) => row.programId === auth.programId) ?? []);
 const tab = ref<Tab>("all");
+watch(
+  () => auth.programId,
+  () => (tab.value = "all"),
+);
 const inTab = (row: Group, value: Tab) =>
   value === "all" || (value === "accepting" ? row.accepting : row.status === value);
 const tabs = computed(() =>
   (["all", "running", "accepting", "finished"] as Tab[]).map((value) => ({
     value,
     label: t(`admin.groups.tab.${value}`),
-    count: data.value?.filter((row) => inTab(row, value)).length ?? 0,
+    count: programGroups.value.filter((row) => inTab(row, value)).length,
   })),
 );
-const rows = computed(() => data.value?.filter((row) => inTab(row, tab.value)) ?? []);
+const rows = computed(() => programGroups.value.filter((row) => inTab(row, tab.value)));
 const monthYear = (value: string) => longDate(value).replace(/^\S+\s/, "");
 
 function about(row: Group) {
@@ -60,6 +66,7 @@ function go(row: Group, page: string) {
 }
 
 async function setInvite(row: Group, open: boolean) {
+  if (!window.confirm(t(open ? "manage.inviteOpen" : "manage.inviteClose", { name: row.name }))) return;
   if (await run(() => api.post(`/admin/cohorts/${row.id}/invite`, { open }), t("common.saved")))
     await Promise.all([refresh(), auth.refresh()]);
 }

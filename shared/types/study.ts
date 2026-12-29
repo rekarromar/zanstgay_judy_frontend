@@ -12,6 +12,9 @@ export interface LessonView {
   completed: boolean;
   isLive: boolean;
   startsAt: string | null;
+  endsAt: string | null;
+  position: number;
+  lastBeatAt: string | null;
   // Only for an open, recorded lesson.
   videoId: string | null;
 }
@@ -20,6 +23,8 @@ export interface ExamView {
   id: string;
   title: string;
   questions: number;
+  required: boolean;
+  opensAt: string | null;
   attemptsLeft: number;
   attemptsUsed: number;
   score: number | null;
@@ -44,6 +49,7 @@ export interface ItemView {
   pagesRead: number;
   pageCount: number | null;
   hasFile: boolean;
+  quizzes: ExamView[];
 }
 export interface NodeView {
   id: string;
@@ -68,6 +74,7 @@ export interface Study {
   nodes: NodeView[];
   started: boolean;
   next: (LessonView & { itemId: string; subject: string; field: string }) | null;
+  nextQuiz: (ExamView & { itemId: string; subject: string }) | null;
   schedule: Array<{
     itemId: string;
     lessonId: string;
@@ -76,6 +83,7 @@ export interface Study {
     field: string;
     icon: string | null;
     startsAt: string;
+    endsAt: string | null;
   }>;
   bookExam: { itemId: string; title: string; pagesLeft: number; examId: string; state: ExamState } | null;
 }
@@ -108,7 +116,8 @@ export interface Lesson extends LessonView {
   subject: { id: string; title: string; field: string };
   videoId: string | null;
   live: { url: string | null; startsAt: string | null; endsAt: string | null } | null;
-  position: number;
+  readOnly: boolean;
+  enrollmentId: string;
   watchedPercent: number;
   requiredPercent: number;
   next: { id: string; state: PartState } | null;
@@ -116,9 +125,9 @@ export interface Lesson extends LessonView {
   lessons: LessonView[];
   files: StudyFile[];
 }
+// A quote, reel or video of the Motivation page.
 export interface Quote {
   id: string;
-  day: string;
   kind: "quote" | "short" | "video";
   seen: boolean;
   title: string;
@@ -126,16 +135,11 @@ export interface Quote {
   arabic: string | null;
   source: string | null;
   author: string | null;
-  image: string | null;
   videoId: string | null;
-  publishAt: string;
   durationSeconds: number | null;
 }
 export interface Motivation {
   today: Quote | null;
-  day: string;
   quoteTime: string;
-  week: Array<{ day: string; quote: Quote | null }>;
-  shorts: Quote[];
-  videos: Quote[];
+  items: Quote[];
 }
